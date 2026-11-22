@@ -1,7 +1,7 @@
 # Live orchestration simplification and voice preservation
 
 **Date:** 22 November 2026, Europe/Zurich.\
-**Status:** consistent follow-up implemented and locally activated as `live-owned-2026-11-22.2`, preparation policy revision 26. Automated, database and actual provider checks pass; the failed result was regenerated successfully. A new telephone test of the final implementation remains outstanding. Production remains unchanged.\
+**Status:** consistent follow-up implemented and locally activated as `live-owned-2026-11-22.2`, preparation policy revision 26. Automated, database and actual provider checks pass; the failed result was regenerated successfully. The owner's new telephone test at 22:15–22:17 Europe/Zurich passed the reviewed preparation, ordinary agreement, closing and result paths. Alternative scenarios and the precommit permission-tool path remain untested by this call. Production remains unchanged.\
 **Source baseline:** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, stable checkpoint `stable-2026-11-13`.\
 **Voice baseline:** native v2, `live-plan-only-2026-11-12.2`; compiler 17, plan schema 11, approval 10, summary v9.
 

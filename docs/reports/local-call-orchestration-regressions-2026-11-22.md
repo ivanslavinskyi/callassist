@@ -146,3 +146,37 @@ the completed follow-up changes in this branch.
 The trace is complete, but audio retention in that trace is metadata-only. Native
 captions establish the words recorded by Live; they do not prove the exact sound
 heard at the telephone. Real-call acoustic acceptance remains a separate test.
+
+## Follow-up telephone test: 22:15–22:17 Europe/Zurich
+
+The owner placed a new local test and reported that it appeared correct. Read-only
+review confirms `live-owned-2026-11-22.2`, with the exact running source digest.
+No additional call or model processing was initiated by this review.
+
+- Preparation used revision 26 and completed in 7.61 seconds: one generation,
+  input moderation and output moderation. There was no semantic audit or repair.
+  The separate translated plan display completed in one request.
+- The recipient selected the second original slot, then affirmed the date/time
+  clarification and the final readback required by the task. The final result matches that
+  conversation: 25 November 2026, 10:00 Europe/Zurich, a 15-minute fictional meeting.
+  No extra registration, invitation or internal technical explanation appeared.
+- After goodbye, one existing host closing review produced an accepted `end_call`
+  with `reason` and `closingQuote`. Its required tool-result continuation was
+  empty. It was not a second farewell or a retry. Playback mark acknowledgment
+  and drain preceded physical hangup; closure occurred approximately 3 seconds
+  after the last forwarded voiced audio. The end reason was `agent_hangup`.
+- All 373 trace entries were retained, with zero dropped entries, no drain
+  timeout and no provider/backend/runtime errors. The terminal audit was stored.
+- The v10 result became ready automatically in one provider request (11.90 seconds
+  provider time), with no validation rejection or repair. Both the appointment
+  card and goal assessment match the recipient's confirmation and permitted slot.
+
+Scope limitation: Live did not invoke `prepare_appointment` or
+`record_appointment_result`; its only backend tool was `end_call`. The agreed slot
+is within the original authority, and correct closing/results without a journal
+demonstrate the intended decoupling. This call does **not** demonstrate enforcement
+of mechanical permission before a commitment, nor behavior for an out-of-bounds
+counteroffer, fallback, refusal, cancellation or reschedule. No additional gate
+or runtime change was introduced in response to this successful test. The owner's
+listening report and the telemetry support this scenario, not a universal
+stability guarantee.
