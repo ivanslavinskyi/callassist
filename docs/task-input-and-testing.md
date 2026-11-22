@@ -1,6 +1,6 @@
 # Task information, recordings and testing scenarios
 
-**Implemented:** 2026-11-08; source reviewed 2026-11-11. This document describes
+**Implemented:** 2026-11-08; source reviewed 2026-11-22. This document describes
 code behavior, not a production deployment. Native v2 supports explicit selection
 in development and production.
 
@@ -32,9 +32,10 @@ to 12,000 characters. See the [limits table](native-live-runtime.md#input-and-al
 Scenario insertion does not bypass these limits or any
 moderation, compilation, review, approval, credit or destination checks.
 
-Existing compiler prompt versions were preserved. The native runtime instruction
-identity is `live-plan-only-2026-11-11`; no extra model stage or ordinary-turn
-lookup was added. See [native runtime](native-live-runtime.md) for tool boundaries.
+Historical compiler policies remain pinned. The accepted `native_v2_autonomy`
+profile uses `live-owned-2026-11-22.2`, full approved context at startup and
+one-generation preparation without a semantic auditor. It adds no ordinary-turn
+lookup. See [native runtime](native-live-runtime.md) for tool boundaries.
 
 ### Objective storage and backfill
 

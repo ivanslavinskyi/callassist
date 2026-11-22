@@ -1,6 +1,7 @@
 # Architecture
 
-**Source reviewed:** 2026-11-13, stable checkpoint `stable-2026-11-13`; migration catalog `0001`–`0116`.
+**Source reviewed:** 2026-11-22, accepted stable profile `native_v2_autonomy`
+(`live-owned-2026-11-22.2`); migration catalog `0001`–`0116`.
 
 SHPROHLI has a Next.js web application, a Fastify API, PostgreSQL-backed durable
 workers and shared TypeScript contracts. The API owns authorization and immutable
@@ -26,10 +27,12 @@ flowchart LR
 
 Without a named profile, the default voice configuration selects managed `UnifiedLiveCall`
 (`live-managed-v9`). It retains application-controlled disclosure, affirmative
-consent and rendered closing. The opt-in `NativeLiveV2Call` implementation gives
+consent and rendered closing. The selected `NativeLiveV2Call` implementation gives
 GPT-Live the opening, ordinary conversation and brief spoken closing. Responses
-delegation handles reasoning and tools; application checks still own authority,
-action evidence, privacy and telephone termination. Native v2 starts recording
+delegation handles reasoning and tools. Live owns conversational meaning; application
+tools check mechanical user limits, identity and privacy and retain diagnostic
+observations without making storage a prerequisite for speech or closing. Playback
+drain and current input still control telephone termination. Native v2 starts recording
 with a declarative notice and discards content on refusal. Explicit production selection
 is supported. Realtime and legacy hybrid implementations remain compatibility paths.
 
@@ -38,7 +41,7 @@ integration keeps runtime selection explicit; see the
 [acceptance decision](reports/native-v2-stable-acceptance-2026-11-08.md) and subsequent
 [production preparation](reports/native-v2-production-readiness-2026-11-08.md).
 The [12 November checkpoint](reports/native-brand-stable-2026-11-12.md) records the
-current accepted voice instructions and transcript display without changing these
+established voice instructions and transcript display without changing these
 runtime boundaries.
 The [13 November checkpoint](reports/preparation-results-stable-2026-11-13.md)
 keeps the same voice implementation, simplifies preparation/display translation,
@@ -46,20 +49,26 @@ and evaluates task achievement from the conversation without requiring an intern
 action journal. Explicit approved appointment authority still controls whether a
 conversation-derived appointment card is available.
 
-The recommended `CALL_RUNTIME_PROFILE=native_v2` binds voice selection to the plan-only
-preparation policy: compiler 17, plan schema 11 and approval 10. The audited configuration
+The accepted stable selection is `CALL_RUNTIME_PROFILE=native_v2_autonomy`, binding
+`live-owned-2026-11-22.2` to `preparation-live-autonomous-2026-11-22`: compiler 17,
+plan schema 11 and approval 10. The previous `native_v2` remains a compatibility
+and rollback profile. The audited configuration
 command applies the policy; API and worker startup require a matching saved value.
 The [profile contract](runtime-profiles.md) defines activation and rollback. Low-level
 compatibility flags and model choices alone do not switch the preparation policy.
 See the [native runtime specification](native-live-runtime.md) for the version matrix.
+The [22 November stable record](reports/live-orchestration-stable-2026-11-22.md)
+records the reviewed telephone scenario and its limits; stable acceptance is separate
+from production activation.
 
 ## Data and evidence boundaries
 
 - Preparation preserves the complete original task and facts alongside a reviewable
   plan. Approval freezes authority, language, identity and runtime settings.
-- Compiler 17 assembles one compact candidate into the runtime plan. The existing
-  holistic audit checks source fidelity, language, authority and consistency against
-  the complete sources and exact execution context, with one shared recovery budget.
+- The selected compiler-17 policy assembles one model-generated candidate into the
+  runtime plan, with schema/mechanical validation and one bounded format repair.
+  It retains input/output moderation and full user review, without a second semantic
+  audit. Older preparation policies retain their original audit and recovery rules.
   New plans omit model-written source quotations and duplicated `taskEvidence`;
   historical compilations and hashes remain readable.
 - Live and its backend receive only the approved localized plan at startup.
@@ -69,12 +78,19 @@ See the [native runtime specification](native-live-runtime.md) for the version m
 - The review translation uses the detected task-input language independently of UI
   and call language. Its receipt binds approval to the canonical plan; the display
   translation never becomes conversational authority.
-- Appointment journals distinguish authorization, delivery, uncertainty and confirmed
-  outcome. Tool contracts derive from approved authority; invalid arguments are
-  repaired from existing observations without requiring a prescribed human phrase.
+- `prepare_appointment` checks the proposed candidate against approved mechanical
+  limits. Live interprets conditions and agreements; `record_appointment_result`
+  retains an observation, including late observations, without executing a booking.
+  In-memory acceptance and durable persistence are distinct, and an internal save
+  failure does not undo a spoken agreement. Existing action identity and revisions
+  prevent a second arrangement from silently replacing an unresolved one.
   Spoken claims do not independently verify the recipient's calendar.
 - Transcript revisions, result artifacts and assessment revisions preserve their
-  source identities. Display reassessment does not rewrite canonical credit evidence.
+  source identities. Summary-v10 binds model meaning to source IDs/roles and derives
+  the quoted excerpt from the source, without literal prose or ASR-order gates.
+  Spoken appointment status is separate from calendar eligibility; incomplete
+  whole-call evaluation remains visible. Historical jobs/results stay pinned, and
+  display reassessment does not rewrite canonical credit evidence.
 - Privacy deletion fences late writes. Encrypted trace content is separate from
   operational diagnostics and accounting; missing evidence is never reconstructed.
 - Preparation validation diagnostics survive failures before plan publication.
@@ -83,8 +99,9 @@ See the [native runtime specification](native-live-runtime.md) for the version m
 - Provider expenses, account billing and user credits are separate quantities.
 
 Live chooses ordinary speech and follow-ups. After one natural closing it delegates
-silently; the backend extracts transcript quotes for `end_call`. This changes prompt
-responsibilities without adding an ordinary-turn gate, model stage or speech filter.
+silently with `reason` and an observed `closingQuote`; the current input and playback
+mark still protect physical hangup. The terminal audit is asynchronous and may be
+retained after the call ends, subject to the same identity and privacy fences.
 
 ## Task input, testing and presentation
 

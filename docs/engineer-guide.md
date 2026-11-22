@@ -1,7 +1,7 @@
 # SHPROHLI engineer guide
 
-Source reviewed: 2026-11-12, including holistic preparation, canonical language,
-appointment contract repair, brand pronunciation/display and schema catalog `0001`–`0116`. This describes the
+Source reviewed: 2026-11-22, including the accepted Live-owned runtime, autonomous
+preparation, summary-v10 and schema catalog `0001`–`0116`. This describes the
 implementation, not the currently deployed environment. Deployment runbooks,
 recovery procedures and VPS topology are local, ignored operational materials.
 The dated implementation records in the [documentation index](README.md) retain
@@ -95,7 +95,7 @@ authorize a changed plan. A recompile that fails before publication preserves th
 previous revision; a published returned plan still needs correction and fresh approval.
 
 Relevant facts may appear in the objective, context, facts list or clarification
-answers. Native startup preserves all of them, with explicit disclosure restrictions
+answers. Native startup preserves them through the complete approved localized plan, with explicit disclosure restrictions
 and exact identifiers. Original sources are inspectable during review; the compiled
 `approvedFacts` list is not the complete disclosure boundary. Appointment authority
 must still come from the objective or clarification answers. Task text never replaces
@@ -127,17 +127,23 @@ can count as substantive. Assessment uncertainty has a bounded settlement path.
 
 ### Native v2
 
-The explicit `native_v2` mode uses `NativeLiveV2Call`, version
-`live-plan-only-2026-11-12.2`. Live receives the complete approved localized plan at
+The accepted stable profile `native_v2_autonomy` uses `NativeLiveV2Call`, version
+`live-owned-2026-11-22.2`. Live receives the complete approved localized plan at
 startup, owns the declarative opening, ordinary replies and short closing, and uses
 backend tools at action/refusal/termination boundaries. Original task sources stay
 outside Live and its backend, but remain available for post-call assessment. Optional indexed references
 are fetched only when needed. General/book/confirm_existing/reschedule/cancel profiles
-follow approved authority; numeric terms are checked against recipient quotes.
+follow approved authority. Live interprets conditions, recipient meaning and task
+completion. `prepare_appointment` checks structured date/time, price and duration
+limits and operation identity; it does not require matching spoken quotations.
+`record_appointment_result` retains the observed outcome asynchronously, including
+late recording, and cannot create permission retroactively. Closing needs neither
+a saved appointment journal nor another confirmation to repair an internal save.
 Recording starts at connection; refusal triggers durable deletion. This mode requires
 explicit selection, Live without fallback and agent hangup enabled; production is
 supported. The old local-admission flag is ignored. The environment example selects
-`CALL_RUNTIME_PROFILE=native_v2`; this binds the runtime and required preparation policy.
+`CALL_RUNTIME_PROFILE=native_v2_autonomy`; this binds the runtime to
+`preparation-live-autonomous-2026-11-22` (compiler 17 / schema 11 / approval 10).
 The audited configuration command applies that policy and startup verifies alignment.
 See [runtime profiles](runtime-profiles.md), the [native specification](native-live-runtime.md)
 and [validation guide](native-live-validation.md). Low-level compatibility flags or a
@@ -147,11 +153,21 @@ The [12 November stable checkpoint](reports/native-brand-stable-2026-11-12.md)
 adds a German spoken-name example and “Grüezi” in both German locales. Web
 transcripts and copy/PDF exports use `Shprohli` in the assistant's German
 self-introduction; stored transcript evidence remains unchanged.
-The [13 November checkpoint](reports/preparation-results-stable-2026-11-13.md)
-retains that runtime and adds preparation policy `preparation-live-holistic-2026-11-13-v2`,
-display-only `review-translation-v1` and conversation-based `summary-v9`.
-See the [production activation list](plans/production-activation-stable-2026-11-13.md)
-for the distinction between saved-policy activation and code-version selection.
+The previous `native_v2` profile and [13 November checkpoint](reports/preparation-results-stable-2026-11-13.md)
+remain compatible with their original policy and journals. The current profile
+preserves the established Live instructions, startup context and physical playback
+drain; `end_call` takes `reason` and `closingQuote`. Terminal audit persistence is
+asynchronous and may finish after hangup, with identity and privacy fences intact.
+An exhausted backend failure closes the session without reopening speech to explain
+internal processing. See the [stable record](reports/live-orchestration-stable-2026-11-22.md)
+and [production activation list](plans/production-activation-stable-2026-11-22.md).
+
+The latest reviewed telephone test exercised ordinary agreement, closing and a
+one-request v10 result. It invoked `end_call` but neither `prepare_appointment` nor
+`record_appointment_result`. Its agreed slot was permitted; this is not evidence
+that precommit permission enforcement or every out-of-bounds/alternative scenario
+has been exercised. The [dated call evidence](reports/local-call-orchestration-regressions-2026-11-22.md)
+retains the precise acceptance scope.
 
 ### Managed default and compatibility paths
 
@@ -216,18 +232,31 @@ retroactively identify an old call's runtime.
 
 ## Native results and compatibility
 
-Summary-v8 uses an immutable executed source context and original transcript
-evidence. Context v2 includes full original task sources for schema-9 and schema-10 general and
-appointment profiles, or when a native action is present. Native-summary-v3 handles
+Summary-v10 uses an immutable executed source context and original transcript
+evidence. Contexts v2/v3 include full original task sources for schema-9/10/11 general and
+appointment profiles, or when a native action is present. Native-summary-v3 retains
+the extraction format. The model interprets the conversation and selects its final
+appointment outcome; the application checks schema, references, source roles,
+identity and calendar bounds. The assessment quotation is copied from the referenced
+recipient segment, so literal model quotations and ASR turn order do not gate a
+useful result. Numeric prose formatting is likewise not a publication condition.
+An agreed slot outside approved dates remains an agreed slot on the card, with
+separate calendar ineligibility and a goal that cannot be achieved. A reschedule
+still requires the old appointment's release to count as a completed replacement.
+The evaluator handles
 conditional task applicability separately from appointment disposition. A correct
 permitted decision not to act can achieve the task; an unknown prerequisite cannot.
 
-Eligible native inputs permit one targeted grounding repair under the shared request
-budget. Long conversations can retain cited extraction with explicit partial coverage
-when full consolidation is unavailable. The card, copy, PDF and emails show that
-limitation. Old ready artifacts remain unchanged; failed native v6/v7 can create a
-new v8 revision. Display revisions do not rewrite canonical credit evidence or charge
-a second user credit. See [results and history](native-live-runtime.md#results-history-and-notifications).
+V10 uses the complete assembled input in one request when it fits the existing
+60k-character/1000-segment limits, with no lexical grounding repair. Larger inputs
+retain bounded chunk processing and explicit partial coverage when consolidation
+is unavailable; different wording is not treated as a semantic contradiction, and
+partial evaluation cannot establish success. Card, copy, PDF and emails retain this
+limitation. Queued and ready historical artifacts remain pinned. A failed v9, or
+eligible native v6/v7, can create a separate v10 result on retry without rewriting
+its source transcript or old artifact. Display revisions do not rewrite canonical
+credit evidence or charge a second user credit.
+See [results and history](native-live-runtime.md#results-history-and-notifications).
 
 PDFs reserve a first-page AI assessment block before transcript turns. A validated
 summary assessment takes precedence over a saved lifecycle assessment matching the
@@ -243,16 +272,18 @@ queue time, provider requests and durable retries. `CALL_PREPARATION_TIMEOUT_MS`
 can impose a smaller process ceiling.
 `OPENAI_BRIEF_COMPILER_TIMEOUT_MS` is a second compile-level ceiling. Generation requests
 default to 35 seconds; moderation retains its own bounded timeout. Output moderation
-gets reserved time. No safety stage is removed to shorten waiting.
+gets reserved time. Input and output moderation remain; the current autonomous
+policy trusts the generator's interpretation and omits the separate semantic audit.
 
 Superadmins select generation model (`gpt-5.6`, `gpt-5.6-terra`, `gpt-6-luna`)
 and Standard/Fast directly; no evaluation report is required and the comment is
-optional. Audit and automatic plan review retain `gpt-5.6:default`. Existing jobs
+optional. Automatic plan review retains `gpt-5.6:default`; older policies also keep
+their configured audit profile. Existing jobs
 retain their policy snapshot; saving settings does not issue a provider request.
 Recipient labels may be people or organisations; supported full-token normalization
 and source-attested forms do not permit invented names, addresses or references.
 
-Generation/audit use SSE. The reader cancels more than 256 consecutive JSON
+Generation and historical-policy audit requests use SSE. The reader cancels more than 256 consecutive JSON
 formatting whitespace characters outside strings (`OPENAI_STREAM_PADDING`). Initial
 compilation can use one compact-JSON schema repair without resetting deadlines or
 request limits. Repeated padding fails. Numeric stream counts/timing are recorded;
@@ -264,8 +295,9 @@ its profile is pinned, but it does not share the preparation deadline. Browser
 recovery polling can last eight minutes. Faster failure is not faster successful
 preparation. See [preparation runtime](preparation-runtime.md) for exact boundaries.
 
-Provider requests identify input moderation, initial compilation, compilation repair,
-language audit and output moderation. Metadata includes repair kind/number,
+Provider requests identify input moderation, initial compilation, an optional bounded
+format repair and output moderation; historical policies may also run language audit.
+Metadata includes repair kind/number,
 transport attempt, planned timeout and remaining deadline before journaling. Actual
 request duration comes from result timestamps; time spent journaling can reduce the
 effective provider timeout. The admin preparation

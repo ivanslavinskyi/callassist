@@ -5,6 +5,11 @@
 **Source baseline:** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, stable checkpoint `stable-2026-11-13`.\
 **Voice baseline:** native v2, `live-plan-only-2026-11-12.2`; compiler 17, plan schema 11, approval 10, summary v9.
 
+The owner subsequently designated this implementation the
+[stable-2026-11-22 checkpoint](../reports/live-orchestration-stable-2026-11-22.md)
+and requested merge/push followed by CI. Production activation remains a later,
+separate operation; the original baseline and investigation below are historical.
+
 ## Follow-up scope after the local call
 
 The local test on 22 November reached a spoken agreement, but an unsupported

@@ -1,16 +1,16 @@
 # Runtime profiles
 
-**Status:** stable checkpoint `stable-2026-11-13`; production deployment is a separate operation.\
-**Source reviewed:** 2026-11-22. The autonomy candidate is implemented but has not received acoustic acceptance or production activation.
+**Status:** user-accepted stable checkpoint of 2026-11-22; production deployment is a separate operation.\
+**Source reviewed:** 2026-11-22. Publish `stable-2026-11-22` only after CI passes for the exact main commit; local acceptance does not activate production.
 
 `CALL_RUNTIME_PROFILE` selects a reviewed pair of voice runtime and preparation
-instructions. The checked-in environment example selects `native_v2`. Existing
+instructions. The recommended selector and checked-in environment example are `native_v2_autonomy`. Existing
 installations without this variable retain their previous low-level behavior.
 
 | Profile | Voice | Preparation policy | Compiler / plan schema |
 | --- | --- | --- | --- |
-| `native_v2` | Native v2, `live-plan-only-2026-11-12.2` | `preparation-live-holistic-2026-11-13-v2` | 17 / 11 |
-| `native_v2_autonomy` | Native v2 with Live-owned appointment meaning, `live-owned-2026-11-22.1` | Same as stable native | 17 / 11 |
+| `native_v2_autonomy` | Current stable Native v2 with Live-owned appointment meaning, `live-owned-2026-11-22.2` | `preparation-live-autonomous-2026-11-22` | 17 / 11 |
+| `native_v2` | Compatibility/rollback Native v2, `live-plan-only-2026-11-12.2` | `preparation-live-holistic-2026-11-13-v2` | 17 / 11 |
 | `managed` | Managed Live, `live-managed-v9` | `preparation-2026-10-05` | 6 / 4 |
 
 The [12 November checkpoint](reports/native-brand-stable-2026-11-12.md) updates
@@ -27,32 +27,45 @@ See the [v2 validation record](reports/preparation-reliability-v2-2026-11-13.md)
 for the paired model evaluation and the limits of local acceptance.
 The same stable checkpoint independently adds `review-translation-v1` and
 `summary-v9`; these are selected by the application build, not the profile command.
-See the [complete activation list](plans/production-activation-stable-2026-11-13.md).
+Those records remain historical. The [22 November checkpoint](reports/live-orchestration-stable-2026-11-22.md)
+accepts the simplified preparation/runtime and `summary-v10`; see its separate
+[activation list](plans/production-activation-stable-2026-11-22.md). Summary versions
+are selected by the application build, not the profile command.
 
 All named profiles select the Live driver, disable automatic Realtime fallback and enable
 agent hangup. Models, service tiers, provider budgets, capacity limits, pricing and
-approved model profiles retain their existing settings. The holistic native release uses
-a smaller generation contract and checks execution completeness and source fidelity
-in the existing audit, with one shared recovery. Approval 10 excludes original
+approved model profiles retain their existing settings. The current native policy uses
+one plan generation, with bounded format repair if needed; it has no second semantic
+audit. The compatibility `native_v2` policy retains its combined source-fidelity and
+completeness audit. Approval 10 excludes original
 task fields and audit source quotations from Live and its backend; post-call
 assessment retains the original source. Earlier approvals require new preparation
 and approval on this profile. Optional restrictions
 can be empty. Live delegates silently after its farewell; only the backend supplies
-closing quotes. General calls require `end_call.noActionRequired=null`.
+closing quotes. The current profile exposes `end_call` with `reason` and
+`closingQuote` only; `native_v2` retains its earlier conditional-evidence contract.
 
 ## Configuration
 
-`native_v2_autonomy` is an explicit candidate selector on the upgraded build. It
-shares the stable preparation policy, complete approved startup context, models,
-voices, media transport and closing mechanism. Only appointment permission,
-observation handling and the associated narrow prompt instructions differ. The
-environment example remains `native_v2`; no deployed settings are changed by
-adding this profile. See the [implementation record](reports/live-orchestration-simplification-2026-11-22.md).
+`native_v2_autonomy` retains its explicit configuration name after stable acceptance;
+neither `native_v2` nor low-level defaults are renamed. It preserves the complete
+approved startup context, ordinary Live instructions, models, voices, media transport
+and physical closing mechanism. Its release is `native-v2-autonomy-2026-11-22-v2`.
+Appointment meaning belongs to Live; the host checks mechanical authority and keeps
+an optional observation journal. Journal and terminal-audit persistence do not delay
+speech or hangup. Preparation uses the distinct policy in the table above.
+Changing an example or accepting the checkpoint does not change deployed settings.
+
+The local call `e7006025-10a7-4b63-be7e-26a9398f33aa` completed with a played farewell,
+matching playback acknowledgment and hangup, without backend/runtime errors. It
+called `end_call` but neither appointment tool: it does not validate the required
+pre-commitment `prepare_appointment` path. See the
+[checkpoint evidence and limits](reports/live-orchestration-stable-2026-11-22.md).
 
 Set the same value for API and every worker:
 
 ```dotenv
-CALL_RUNTIME_PROFILE=native_v2
+CALL_RUNTIME_PROFILE=native_v2_autonomy
 ```
 
 Remove the old `VOICE_RUNTIME_DRIVER`, `VOICE_RUNTIME_LIVE_FALLBACK`,
@@ -67,11 +80,11 @@ The profile defines the desired configuration. PostgreSQL retains the audited
 preparation policy used to pin new requests. Startup checks alignment without
 silently changing that policy.
 
-The holistic release requires migration `0116_preparation_validation_events.sql`
-and an explicit transition from the previous policy using the command below.
+The native profiles require migration `0116_preparation_validation_events.sql`
+and an explicit transition to the selected policy using the command below.
 Previously approved plans, completed artifacts and pinned preparation
-jobs are not rewritten; prepare and approve a new revision to receive compiler 17
-semantic validation. Startup rejects a saved policy that does not match the selected
+jobs are not rewritten; prepare and approve a new revision to receive the selected
+preparation instructions. Startup rejects a saved policy that does not match the selected
 release rather than silently running new calls with the previous preparation policy.
 
 After normal schema migrations, with calls/preparations drained and API/workers
@@ -127,10 +140,11 @@ with all instances stopped, not a hot switch in the admin UI.
 
 ## Rollback
 
-For the autonomy candidate, select `native_v2` on the **same upgraded build** after
+For the current stable profile, select `native_v2` on the **same upgraded build** after
 draining active calls and stopping matching API/worker processes. Its preparation
-policy is identical, so the configurator is a no-op when already aligned. Run the
-readiness check before restarting. This route preserves both historical v1 actions
+policy differs: preview, apply and check the compatibility policy before restarting.
+The configurator is a no-op only when the selected policy is already aligned.
+This route preserves both historical v1 actions
 and v2 observations. An active attempt remains pinned to its original runtime
 identity; it cannot switch profiles mid-call. An older stable binary is not the
 rollback route because it does not understand v2 observation payloads.
@@ -154,7 +168,7 @@ old processes and starting the new ones. The repository's current
 ordinary failure recovery can restart old binaries. For a policy/format transition,
 use the supervised local runbook: build and preview first; pause admission and API
 writes; drain calls, preparations, due jobs and exports; stop matching services;
-verify a fresh backup; apply/check the candidate profile; switch and verify all
+verify a fresh backup; apply/check the selected profile; switch and verify all
 processes; restore admission only after readiness and data-preservation checks.
 Do not use the helper's automatic deploy or rollback blindly for this transition.
 

@@ -1,22 +1,26 @@
 # Call-plan preparation runtime
 
-**Source reviewed:** 2026-11-13, stable checkpoint `stable-2026-11-13`. This describes code, not the
+**Source reviewed:** 2026-11-22, stable checkpoint `stable-2026-11-22`. This describes code, not the
 state or measured capacity of a deployed server. See the [native runtime](native-live-runtime.md)
 for startup context, conversation and action boundaries. Dated preparation plans
-and measurements are [historical evidence](archive/README.md). Host configuration
-and rollout procedures live only in the ignored `docs/local-operations/` directory.
+and measurements are [historical evidence](archive/README.md). Host-specific
+configuration and operator details live in the ignored `docs/local-operations/` directory.
 
 ## Immutable policy and operator controls
 
-Native holistic revision, 13 November 2026: policy
-`preparation-live-holistic-2026-11-13-v2` selects `brief-compiler-17`, plan schema 11
-and the existing approval 10. The progressive instruction remains: resolve prerequisites
-before dependent actions, reveal constraints when relevant, and avoid a spoken agenda.
+The current `CALL_RUNTIME_PROFILE=native_v2_autonomy` selects
+`preparation-live-autonomous-2026-11-22`: one generator, structural assembly and
+moderation, with no semantic auditor. It retains `brief-compiler-17`, plan schema 11
+and approval 10. The progressive instruction remains: resolve prerequisites before
+dependent actions, reveal constraints when relevant, and avoid a spoken agenda.
 Live and its backend receive the complete approved localized plan; original sources
-remain in preparation, audit and post-call assessment only.
-`CALL_RUNTIME_PROFILE=native_v2` selects this holistic policy through the audited
-`runtime:configure --apply` command. Startup checks that the saved policy matches.
-Historical jobs retain their pinned policy. The unprofiled in-memory default remains
+remain outside the conversation runtime.
+
+The baseline `native_v2` retains `preparation-live-holistic-2026-11-13-v2`, including
+its audit and recovery path. Profile activation uses the audited
+`runtime:configure --apply` command; startup checks that the saved policy matches.
+Queued and historical jobs retain their pinned policy, prompts and validation path.
+The unprofiled in-memory default remains
 `preparation-live-native-v2-2026-11-06`; the historical SQL seed uses the managed policy.
 Neither default is a substitute for explicit deployment activation. The public settings
 API has no `promptVersion` setter. See [runtime profiles](runtime-profiles.md) and
@@ -33,7 +37,8 @@ API has no `promptVersion` setter. See [runtime profiles](runtime-profiles.md) a
 | `live-plan-only-2026-11-10` (historical) | `brief-compiler-16` | 10 | 10 |
 | `live-holistic-2026-11-11` (historical, frozen instructions) | `brief-compiler-17` | 11 | 10 |
 | `live-holistic-2026-11-13` (historical, frozen instructions) | `brief-compiler-17` | 11 | 10 |
-| `live-holistic-2026-11-13-v2` (named native profile) | `brief-compiler-17` | 11 | 10 |
+| `live-holistic-2026-11-13-v2` (`native_v2` baseline) | `brief-compiler-17` | 11 | 10 |
+| `live-autonomous-2026-11-22` (`native_v2_autonomy`, current) | `brief-compiler-17` | 11 | 10 |
 
 All policy IDs in the table start with `preparation-`. The earlier
 `preparation-2026-10-05` policy uses compiler 6 / schema 4. Historical readers
@@ -42,7 +47,7 @@ plan does not silently upgrade its authority or make it eligible for native v2.
 Sources: [policy contract](../packages/contracts/src/preparation-policy.ts) and
 [compiler selection](../apps/api/src/brief-compiler/brief-compiler.ts).
 
-## Holistic preparation (current native profile)
+## Autonomous preparation (current native profile)
 
 The canonical plan is the single task authority for Live and its reasoning backend.
 All its human-language content is in the selected call language, including objectives,
@@ -57,6 +62,51 @@ task-evidence paths, application settings or stable requirement IDs. The applica
 supplies trusted settings and parties, resolves relative calendars using one frozen
 reference time and assembles the exact approval-10 execution context. Structural,
 size and native authority invariants remain deterministic.
+
+The normal path is input moderation, one generation, schema validation and assembly,
+then output moderation and publication. The generator's task type, risk categories
+and blocking questions determine `ready_for_review`, `needs_clarification` or
+`blocked`. There is no mandatory `language_audit`, re-audit or semantic regeneration.
+Model instructions own task meaning, language, attribution and conditional intent;
+the application owns format, trusted identities/settings and explicit technical
+bounds. User review and approval still precede execution, and preparation progress
+can complete without an audit stage.
+
+One bounded repair is available only for unusable output: missing or invalid JSON,
+schema/assembly shape, incomplete output, size or stream-format failure. It preserves
+the original task and shares the existing request, monetary and absolute deadline
+budgets. It does not add a second semantic judge. Cancellation, lease fencing,
+moderation and publication checks remain in place. Advisory `sourceLanguage` strings
+use the existing language-tag normalization, falling back to `und`; this metadata
+does not choose the execution language or trigger a semantic repair.
+
+Appointment proposals must encode the full permitted scope in their executable
+alternatives as well as in prose. Equally permitted initial slots share an alternative;
+an authorized fallback has its own calendar rules and source conditions. For an
+arrangement task, asking for another time after both initial slots fail permits
+agreement unless the source explicitly requires collecting the suggestion, reporting
+back or obtaining new approval. A collect-only instruction adds no booking authority.
+Live interprets conversational prerequisites from the complete plan; the application
+checks the concrete operation, existing appointment, calendar and numeric limits.
+It does not demand lexical proof of a branch condition or infer permission from prose
+outside the typed rules.
+
+An expired alternative does not invalidate the entire preparation under this policy.
+Assembly preserves supplied dates; it does not move them into the future. The runtime
+checks the actual selected time against the trusted current time when committing.
+Missing indispensable existing-appointment details still require a focused question
+before approval. Full primary context, localized appendix and the approval hashing
+contract remain unchanged; the policy ID pins the different process without a new
+plan schema.
+
+Sources: [preparation pipeline](../apps/api/src/brief-compiler/holistic-preparation.ts),
+[generation contract](../apps/api/src/brief-compiler/reliable-preparation-contract.ts)
+and [scenario tests](../apps/api/src/brief-compiler/autonomous-preparation.test.ts).
+
+## Retained holistic audit policies (11–13 November 2026)
+
+This section describes the historical holistic policies and the `native_v2` baseline,
+not `preparation-live-autonomous-2026-11-22`.
 
 The existing `language_audit` stage reviews that complete context against the original
 task. Its only output is `accept`, `revise` or `clarify`, plus a bounded message. It
@@ -97,16 +147,20 @@ unchanged context. There are at most two candidates and two audits, within exist
 provider, deadline and cost limits. Input/output moderation and bounded transport
 retry remain; no new model stage or voice-stage request is added.
 
-Approval 10, native action evidence and terminal decision contracts are unchanged.
-The conversation follow-up uses voice identity `live-plan-only-2026-11-12.2`; it keeps
-full approved startup context and the existing action-boundary tools. Summary source 3 carries source-free appointment
-authority for schema 11. Readers retain historical contracts and snapshot hashes;
+These preparation revisions retained approval 10, native action evidence and terminal
+decision contracts. Their conversation follow-up used voice identity
+`live-plan-only-2026-11-12.2`; it kept full approved startup context and the existing
+action-boundary tools. Summary source 3 carries source-free appointment authority
+for schema 11. Readers retain historical contracts and snapshot hashes;
 historical pinned policies retain their earlier validation paths.
+
+## Shared preparation diagnostics
 
 Migration `0116` adds independent preparation validation events. Safe metadata exposes
 stage/code, correlation IDs, attempts, policy/model/build and hashes. Private evidence
 contains supplied sources, usable/partial model output, schema errors, rejected
-candidates and exact audited contexts; opaque provider reasoning is not retained.
+candidates and assembled contexts, including audited contexts when the pinned policy
+runs an audit; opaque provider reasoning is not retained.
 Evidence is encrypted and bounded to 256 KiB per event, 1 MiB and 100 events per
 preparation, with explicit truncation. Retention is 30 days; cancellation removes
 private evidence and account/call deletion purges it. Stale worker writes cannot
@@ -119,7 +173,7 @@ fixed safe codes and correlation IDs. Preparation observability includes outcome
 policy, cause and recovery use. See the [implementation plan](plans/preparation-audit-simplification-2026-11-11.md)
 and [validation evidence](reports/preparation-holistic-validation-2026-11-11.md).
 
-## User-facing errors and historical validation
+## User-facing errors and model controls
 
 Preparation failures expose an optional typed `issue`: reason kind/code, known
 source/category, affected fields, retryability and next action. All seven UI locales
@@ -137,7 +191,9 @@ A conflict returns 409. Reads are private/no-store. A lost response requires ref
 before another save.
 
 The admin System panel selects `gpt-5.6`, `gpt-5.6-terra` or `gpt-6-luna` and
-Standard/Fast for **generation**. Audit and review stay on `gpt-5.6:default`.
+Standard/Fast for **generation**. The stored audit and review profiles stay on
+`gpt-5.6:default`; the autonomous policy does not call the audit profile. Review
+translation remains a separate display job.
 All supported model/tier combinations can be selected by a superadmin in every
 environment, without an evaluation report or admission step. The historical
 `approvedProfiles`/report fields and optional evidence endpoint are retained for
@@ -146,6 +202,11 @@ provider request. The former `PREPARATION_LOCAL_TESTING` bypass has been removed
 the old environment variable has no effect. Evaluations remain an optional tool,
 and switching a profile is not proof of model quality or provider availability.
 New preparations use the selected profile; existing ones retain their snapshot.
+
+## Retained identity and role validation (schemas 9–10)
+
+The following source/lexical validation and audit paths belong to earlier policies.
+They are retained for pinned work and do not gate autonomous schema-11 preparation.
 
 Recipient integrity is independent of whether the label names a person, practice
 or organisation. Raw identity and snapshots retain the original spelling. Speech
@@ -182,8 +243,9 @@ input. Semantic findings identify actual plan paths and bounded reason codes;
 malformed or incomplete audit responses fail closed. Repairs share the existing
 request budget, deadline and bounded audit-repair allowance. The historical telemetry
 stage remains `language_audit`; the new response format is `execution_fidelity_audit`.
-Earlier pinned policies retain their language-only audit. Successful new preparation
-still uses one generation and one audit, in addition to input/output moderation.
+Earlier pinned policies retain their language-only audit. Successful preparation
+under the role-fidelity policy uses one generation and one audit, in addition to
+input/output moderation.
 No per-turn model request, transcript guard or speech gate is added to Live.
 
 Protected-reference extraction is heuristic. The October implementation evidence
@@ -191,7 +253,11 @@ records a `finish-by-16:30` false-positive case; that dated observation is not a
 fresh reproduction against the integrity compiler. Model selection alone does not
 guarantee absence of validation repairs.
 
-## Native task compilation and user-facing errors
+## Retained native task compilation (schemas 9–10)
+
+This section records the integrity, task-boundary and plan-only policies. Their
+source-evidence checks and combined audits remain specific to those policy IDs.
+Autonomous preparation uses the schema-11 process above.
 
 The integrity compiler preserves original objective, context, facts, clarification
 answers and delivery instruction. It derives general or appointment capability
@@ -232,7 +298,7 @@ Evidence is included in the compilation hash but excluded from execution plans,
 Live prompts and translated review fields. Empty sections are omitted from review.
 Explicit user restrictions remain visible even when similar to system rules.
 
-Current plan-only model output places `sources` beside each criterion/restriction
+The historical plan-only model output places `sources` beside each criterion/restriction
 (`{text,sources}`) and follow-up (`{condition,question,sources}`). The API constructs
 canonical `taskEvidence` indexes from those items before validation. The model no
 longer maintains a second target list, so duplicate or missing cross-references
@@ -274,7 +340,7 @@ logs, and are excluded from approval hashes and execution. Entity repairs receiv
 the specific mismatch instead of only a generic fact-integrity error. Historical
 plans and approvals are not repaired in place; a new preparation is required.
 
-The successful preparation path retains generation plus one combined audit and
+The successful historical plan-only path retains generation plus one combined audit and
 the existing moderation requests; repair limits, deadlines and Live autonomy are
 unchanged. Historical policy prompts, approvals and their schemas remain supported.
 Activate the saved policy with `runtime:configure --apply` while API/workers are
@@ -298,6 +364,8 @@ missing-usage handling, pricing and user-credit rules are unchanged. Full compil
 evidence is available in authorized diagnostics and telemetry exports, while the
 ordinary admin timeline remains minimized. See the
 [release record](reports/native-task-boundary-2026-11-09.md) for the regressions.
+
+## Shared task inputs and error presentation
 
 New objective and context fields each allow 4,000 JavaScript string units after
 trimming. The shared aggregate counts normalized Unicode code points: warning at
@@ -344,7 +412,8 @@ are `pinned`. Ledger request and actual response fields remain authoritative.
 The snapshot defaults are 120 seconds including queue, 35 seconds per generation
 request, at most 12 provider requests across durable attempts, and 20,000 output
 tokens. The process preparation timeout can impose a smaller ceiling. Moderation,
-language audit, local validation and user approval remain mandatory. Unsupported
+structural validation and user approval remain mandatory; audit stages depend on
+the pinned policy and are absent from autonomous preparation. Unsupported
 prompt/generator versions must be rejected rather than silently replayed differently.
 
 The preparation deadline ends at plan publication/failure; automatic review
@@ -354,9 +423,9 @@ field structure and source binding, leaving semantic fidelity to the existing
 translation instructions. Numeric/identifier equivalence heuristics no longer block
 these display translations. Ready historical translations remain reusable; queued
 historical work retains its old validation, and failed old reviews can be retried as
-new artifacts without rewriting the source plan or failure evidence. Summary and
-transcript validation, voice input and approval receipts are unchanged. See the
-[translation verification](reports/review-translation-simplification-2026-11-13.md).
+new artifacts without rewriting the source plan or failure evidence. That translation
+change did not alter summary or transcript validation, voice input or approval receipts.
+See the [translation verification](reports/review-translation-simplification-2026-11-13.md).
 Pinning the review profile does not give it the same absolute deadline. Browser
 submission recovery currently waits up to eight minutes. The desired 10–15 second
 target and 30-second total ceiling are not implemented end-to-end. Neither more
@@ -429,8 +498,11 @@ chosen profile and versioned rates, alongside its existing configured reserve.
 Requested tier and actual tier are separate. An actual Standard downgrade uses
 Standard prices; missing/unknown usage or tier remains unknown, never zero.
 Historic rate cards are immutable. Tariff review does not expire a service tier or
-disable requests on a calendar date. New rates require an explicit versioned
-update; the configured request, time, capacity and spending limits still apply.
+disable requests on a calendar date: Fast reservation has no hidden date cutoff,
+including at or after 22 November 2026. The versioned rate calculation uses the
+selected model, tier and request/output bounds, not the wall clock. New rates require
+an explicit versioned update; the configured request, time, capacity and spending
+limits still apply. See [reservation pricing](../apps/api/src/config/preparation-pricing.ts).
 
 Pricing references checked 2026-10-05: [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode),
 [Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra),
@@ -439,8 +511,9 @@ Pricing references checked 2026-10-05: [Fast mode](https://developers.openai.com
 
 ## Transport and diagnostics
 
-Generation and audit request SSE. Only a completed, validated response reaches
-publication; partial output is not shown as a finished plan. The parser handles
+Generation, and audit when required by the pinned historical policy, request SSE.
+Only a completed, validated response reaches publication; partial output is not
+shown as a finished plan. The parser handles
 fragmentation, comments, UTF-8, EOF, failed/incomplete responses and bounded JSON
 fallback. It bounds the total response to 8 MB and each buffered event to 2 MB.
 Error and cancelled bodies are released. Reservation, body reading and accounting
@@ -507,9 +580,11 @@ constraints, authorization, language, clarification, refusals and injection.
 The `roles` suite contains six synthetic scenarios across five locales with
 `--full`: matching first names, different names, a third-party subject, a true
 principal subject, two facts with different subjects, and an explicit correction.
-It retains compiler 14's policy as its default. To evaluate the current plan-only
-release on this corpus, pass `--prompt-version=preparation-live-plan-only-2026-11-10`. Use
-`--prompt-version=preparation-live-native-integrity-2026-11-08` for a baseline on
+It retains compiler 14's policy as its default. To evaluate the current autonomous
+policy on this corpus, pass `--prompt-version=preparation-live-autonomous-2026-11-22`.
+Use `--prompt-version=preparation-live-plan-only-2026-11-10` for the historical
+plan-only policy and `--prompt-version=preparation-live-native-integrity-2026-11-08`
+for a baseline on
 the same corpus. Reports carry source-grounded subject expectations and fields to
 review. `statusMismatches` is an automatic status screen; `criticalFailures: null`
 and `semanticReview: required` deliberately leave semantic correctness unmeasured
@@ -524,8 +599,9 @@ not certify a maximum. The acceptance procedure still requires 60-minute steady
 load, bursts, fault/restart/drain checks and concurrent representative real calls;
 report the highest passed step and working reserve, not CPU count as worker count.
 
-Hedging, parallel audit/moderation and persisted intermediate compilation candidates
-remain the explicitly deferred optimizations from the original plan.
+Hedging and persisted intermediate compilation candidates remain deferred. Parallel
+audit/moderation was deferred for the historical audit policies; the current policy
+has no audit stage to parallelize.
 
 ## Historical plan-only preparation (10 November 2026)
 

@@ -1,5 +1,10 @@
 # Live orchestration simplification candidate
 
+> Historical initial candidate record (`003dbfe`, runtime `.1`). The later
+> [incident/follow-up](local-call-orchestration-regressions-2026-11-22.md) supersedes
+> its implementation status. The accepted current checkpoint is documented in
+> [stable-2026-11-22](live-orchestration-stable-2026-11-22.md).
+
 **Date:** 22 November 2026, Europe/Zurich.\
 **Branch:** `codex/live-orchestration-simplification-plan`.\
 **Status:** opt-in implementation; no production activation or provider/telephone evaluation.\
