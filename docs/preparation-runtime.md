@@ -428,8 +428,9 @@ Beta monetary admission reserves at least the full request estimate using the
 chosen profile and versioned rates, alongside its existing configured reserve.
 Requested tier and actual tier are separate. An actual Standard downgrade uses
 Standard prices; missing/unknown usage or tier remains unknown, never zero.
-Historic rate cards are immutable. New Fast requests fail closed after the current
-promotion validity bound (2026-11-22 UTC) pending a reviewed new rate card.
+Historic rate cards are immutable. Tariff review does not expire a service tier or
+disable requests on a calendar date. New rates require an explicit versioned
+update; the configured request, time, capacity and spending limits still apply.
 
 Pricing references checked 2026-10-05: [Fast mode](https://developers.openai.com/api/docs/guides/fast-mode),
 [Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra),

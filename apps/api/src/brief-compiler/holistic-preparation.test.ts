@@ -27,6 +27,33 @@ function mockProvider(candidates:unknown[],audits:unknown[]=[{verdict:"accept",m
   const run=(options:BriefCompilerRunOptions={})=>new OpenAIBriefCompiler({apiKey:"test",fetchImplementation}).compile(holisticInput,1,{policy,...options});
   return {run,bodies,fetchImplementation,count:()=>({generation,audit})};
 }
+describe("Fast preparation availability",()=>{
+  it.each(["2026-11-21T23:59:59.999Z","2026-11-22T00:00:00Z","2027-01-01T12:00:00Z"])("prepares the plan without a calendar cutoff at %s",async time=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date(time));
+    try {
+      const p=mockProvider([await holisticCandidate()],undefined,{...holisticPolicy,promptVersion:RELIABLE_PREPARATION_POLICY,
+        generation:{model:"gpt-6-luna",serviceTier:"fast"}});
+      const reserve=vi.fn<NonNullable<BriefCompilerRunOptions["beforeProviderRequest"]>>(async()=>true);
+      expect((await p.run({beforeProviderRequest:reserve})).policyDecision.status).toBe("ready_for_review");
+      expect(p.count()).toEqual({generation:1,audit:1});
+      expect(p.bodies.find(b=>b.text?.format.name==="callassist_holistic_candidate")?.service_tier).toBe("fast");
+      const paid=reserve.mock.calls.map(([request])=>request).filter(request=>request.operationType==="brief_compilation");
+      expect(paid).toHaveLength(2);
+      expect(paid.every(request=>Number.isSafeInteger(request.reserveUsdMicros)&&request.reserveUsdMicros!>0)).toBe(true);
+    } finally {vi.useRealTimers();}
+  });
+  it("still requires the explicit budget reservation before a paid request",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    try {
+      const p=mockProvider([await holisticCandidate()],undefined,{...holisticPolicy,promptVersion:RELIABLE_PREPARATION_POLICY,
+        generation:{model:"gpt-6-luna",serviceTier:"fast"}});
+      await expect(p.run({beforeProviderRequest:async request=>request.operationType!=="brief_compilation"}))
+        .rejects.toMatchObject({code:"OPENAI_REQUEST_BUDGET_EXHAUSTED"});
+      expect(p.count()).toEqual({generation:0,audit:0});
+    } finally {vi.useRealTimers();}
+  });
+});
+
 describe.each([holisticPolicy,{...holisticPolicy,promptVersion:MATERIAL_PREPARATION_POLICY},{...holisticPolicy,promptVersion:RELIABLE_PREPARATION_POLICY}])("holistic preparation and unchanged voice runtime: $promptVersion",policy=>{
   const provider=(candidates:unknown[],audits?:unknown[])=>mockProvider(candidates,audits,policy);
   it("recovers a localized language name before it can silently select the account fallback",async()=>{

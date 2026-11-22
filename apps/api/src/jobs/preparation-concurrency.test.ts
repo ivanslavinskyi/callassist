@@ -9,6 +9,31 @@ import { approvedCall } from "../voice/voice-test-helpers";
 import { DurableJobWorker } from "./durable-job-worker";
 
 describe("multi-user preparation alongside calls", () => {
+  it("allows one request per window at RPM one with a ninety-percent voice reserve",async()=>{
+    vi.useFakeTimers({toFake:["Date"]});
+    const now=new Date("2026-11-22T12:00:00.000Z");vi.setSystemTime(now);
+    const repository=new InMemoryCallRepository(),owner=randomUUID();
+    try {
+      await repository.updatePreparationSettings({generation:defaultPreparationRuntimePolicy.generation,
+        capacity:{...defaultPreparationCapacity,providerRequestsPerMinute:1,voiceReservePercent:90},
+        expectedRevision:1,reason:"Low-rate manual testing"},owner);
+      const preparation=await repository.enqueueCallPreparation({userId:owner,input:preparationEvaluationCorpus()[0]!.input,
+        inputFingerprint:"a".repeat(64),idempotencyKey:randomUUID(),now:now.toISOString()});
+      const job=(await repository.claimDueDurableJob({types:["brief_compilation"],workerId:"capacity-test",now:now.toISOString(),
+        leaseExpiresAt:new Date(now.getTime()+120000).toISOString()}))!;
+      const lease={jobId:job.id,workerId:job.leaseOwner!,generation:job.generation,attemptNumber:job.attemptCount,checkedAt:now.toISOString()};
+      await repository.claimCallPreparation(preparation.id,lease);
+      const request=()=>{const id=randomUUID();return {id,preparationId:preparation.id,provider:"openai" as const,
+        operationType:"brief_compilation" as const,stage:"compilation" as const,requestedModel:"gpt-5.6",clientRequestId:id,
+        estimatedTokens:100,startedAt:new Date().toISOString(),maxRequests:12,durableJobGeneration:job.generation};};
+      const first=request();expect(await repository.reserveCallPreparationProviderRequest(first,lease)).toBe(true);
+      await repository.completeProviderOperation({operationId:first.id,outcome:"succeeded",providerRequestId:null,providerResponseId:null,
+        providerModel:"gpt-5.6",statusCode:200,completedAt:new Date().toISOString(),durationMs:1,errorCode:null,usage:null});
+      await expect(repository.reserveCallPreparationProviderRequest(request(),lease)).rejects.toMatchObject({code:"PREPARATION_PROVIDER_BUSY"});
+      vi.setSystemTime(new Date(now.getTime()+60001));
+      expect(await repository.reserveCallPreparationProviderRequest(request(),lease)).toBe(true);
+    } finally {await repository.close();vi.useRealTimers();}
+  });
   it("runs four bounded slots for ten users without recovering or stopping active calls", async () => {
     const repository=new InMemoryCallRepository();
     const calls=await Promise.all(Array.from({length:3},(_,index)=>approvedCall(undefined,repository,"en-GB",`CA-parallel-${index}`)));

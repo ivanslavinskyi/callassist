@@ -1099,7 +1099,8 @@ export class InMemoryCallRepository implements CallRepository {
     for (const [id, row] of this.#preparationAdmissions) if (row.at <= Date.now()-60000) this.#preparationAdmissions.delete(id);
     const capacity = this.#preparationSettings.capacity, fraction = (100-capacity.voiceReservePercent)/100;
     const rows = [...this.#preparationAdmissions.values()];
-    if (rows.length >= Math.floor(capacity.providerRequestsPerMinute*fraction) ||
+    // A positive configured rate must retain one whole preparation request.
+    if (rows.length >= Math.max(1,Math.floor(capacity.providerRequestsPerMinute*fraction)) ||
         rows.reduce((sum,row) => sum+row.tokens,0)+estimatedTokens > Math.floor(capacity.providerTokensPerMinute*fraction)) {
       throw new PreparationPolicyError("PREPARATION_PROVIDER_BUSY", rows.length ? Math.max(1000,Math.min(...rows.map(row=>row.at))+60000-Date.now()) : 60000);
     }

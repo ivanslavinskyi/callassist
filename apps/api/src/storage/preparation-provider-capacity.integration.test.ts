@@ -59,6 +59,15 @@ describe("distributed provider admission and diagnostic retention",()=>{
     await sql`UPDATE preparation_provider_admissions SET admitted_at=clock_timestamp()-interval '61 seconds'`;
     expect(await second.reserveCallPreparationProviderRequest(f.request(100),f.lease)).toBe(true);
   });
+  it("allows one request per window at RPM one with a ninety-percent voice reserve",async()=>{
+    const f=await fixture();await sql`UPDATE preparation_settings SET capacity=capacity || '{"providerRequestsPerMinute":1,"voiceReservePercent":90}'::jsonb`;
+    const request=f.request();
+    expect(await first.reserveCallPreparationProviderRequest(request,f.lease)).toBe(true);
+    await first.completeProviderOperation(terminal(request.id));
+    await expect(second.reserveCallPreparationProviderRequest(f.request(),f.lease)).rejects.toMatchObject({code:"PREPARATION_PROVIDER_BUSY"});
+    await sql`UPDATE preparation_provider_admissions SET admitted_at=clock_timestamp()-interval '61 seconds'`;
+    expect(await second.reserveCallPreparationProviderRequest(f.request(),f.lease)).toBe(true);
+  });
   it("purges account diagnostics and refuses late metadata while retaining terminal accounting",async()=>{
     const f=await fixture(),request=f.request();await first.reserveCallPreparationProviderRequest(request,f.lease);
     const checkpoint={version:1 as const,kind:"first_event" as const,elapsedMs:1,providerRequestId:null,providerResponseId:null,actualServiceTier:"default" as const};

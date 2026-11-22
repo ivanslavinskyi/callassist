@@ -3,7 +3,7 @@
 **Date:** 22 November 2026, Europe/Zurich.\
 **Branch:** `codex/live-orchestration-simplification-plan`.\
 **Status:** opt-in implementation; no production activation or provider/telephone evaluation.\
-**Stable baseline:** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, `live-plan-only-2026-11-12.2`.
+**Previous baseline (with the known orchestration defect):** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, `live-plan-only-2026-11-12.2`.
 
 This implements the [approved plan](../plans/live-orchestration-simplification-2026-11-22.md).
 The owner additionally emphasized avoiding new conversational checks: the purpose
@@ -12,8 +12,11 @@ is to remove orchestration, not replace it with another semantic state machine.
 ## Resulting behavior
 
 Select `CALL_RUNTIME_PROFILE=native_v2_autonomy` to use candidate identity
-`live-owned-2026-11-22.1`. The stable `native_v2` remains available and the checked-in
-environment default is unchanged. No local or production environment was switched.
+`live-owned-2026-11-22.1`. The previous `native_v2` remains available and the checked-in
+environment default is unchanged. Implementation commit `003dbfe` did not switch
+an environment. The owner subsequently requested local activation for manual testing;
+production remains unchanged. The separate preparation availability failure and
+follow-up fixes are recorded in the [incident audit](preparation-availability-2026-11-22.md).
 
 Live interprets the approved task, prerequisites, offered alternatives, corrections,
 and short contextual answers. A spoken agreement can satisfy a meeting task without

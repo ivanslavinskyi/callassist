@@ -20,7 +20,8 @@ export async function lockPreparationProviderCapacity(tx: postgres.TransactionSq
     greatest(1000,extract(epoch FROM min(admitted_at)+interval '1 minute'-clock_timestamp())*1000)::int AS retry_ms
     FROM preparation_provider_admissions`;
   const fraction = (100-capacity.voiceReservePercent)/100;
-  if (window!.requests >= Math.floor(capacity.providerRequestsPerMinute*fraction) ||
+  // A positive configured rate must retain one whole preparation request.
+  if (window!.requests >= Math.max(1,Math.floor(capacity.providerRequestsPerMinute*fraction)) ||
       Number(window!.tokens)+estimatedTokens > Math.floor(capacity.providerTokensPerMinute*fraction)) {
     throw new PreparationPolicyError("PREPARATION_PROVIDER_BUSY", window!.retry_ms || 60000);
   }

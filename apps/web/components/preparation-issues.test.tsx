@@ -6,6 +6,17 @@ import {UiLocaleProvider} from "./ui-locale-provider";
 import {preparationIssueMessage} from "../lib/i18n/preparation-issue-messages";
 import {getCallPreparationErrorMessage,CallPreparationFailedError} from "../lib/api";
 describe("preparation issue presentation",()=>{
+ it("distinguishes a technical preparation failure from a rejected generated plan",()=>{
+  const technical=preparationIssue("BRIEF_COMPILATION_FAILED","transport");
+  expect(technical).toMatchObject({kind:"provider_unavailable",action:"retry",affectedFields:[]});
+  const message=getCallPreparationErrorMessage(new CallPreparationFailedError(technical.code,technical),{},"ru");
+  expect(message).toContain("Сервис подготовки временно недоступен. Введённое задание сохранено.");
+  expect(message).not.toContain("надёжный план");
+  expect(getCallPreparationErrorMessage(new CallPreparationFailedError(technical.code),{},"ru")).toBe(message);
+  const invalid=preparationIssue("BRIEF_COMPILER_RESPONSE_INVALID","transport");
+  expect(invalid.kind).toBe("plan_validation_failed");
+  expect(preparationIssueMessage(invalid,"ru")).toContain("Не удалось подготовить надёжный план.");
+ });
  it.each(["de","fr","it","rm","en","ru","uk"] as const)("shows the specific reason in %s without an approval button",locale=>{
   const issue=preparationIssue("prohibited_content","input_moderation",["harassment_or_abuse"]);
   const compilation={rawBrief:{allowedFacts:[]},compiledBrief:null,policyDecision:{status:"blocked",reasonCodes:["prohibited_content"],clarificationQuestions:[],issue}} as unknown as CallCompilation;
