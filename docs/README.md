@@ -61,6 +61,13 @@ and outstanding acceptance. It does not claim fresh telephone validation.
 
 ## Implementation plans
 
+[Live orchestration simplification and voice preservation, 22 November 2026](plans/live-orchestration-simplification-2026-11-22.md)
+plans a smaller deterministic permission boundary and separates spoken agreements
+from internal appointment recording. It preserves the accepted Live instructions,
+complete approved context at startup, continuous audio and existing playback-based
+closing. The plan includes incident regressions, compatibility, comparative voice
+acceptance and rollback; implementation and activation remain future work.
+
 [Preparation audit reliability and simplification, 13 November 2026](plans/preparation-audit-reliability-2026-11-13.md)
 implements a follow-up: narrow blocking to material task/authority differences,
 clarify existing executable authority semantics, repair the affected permissions
