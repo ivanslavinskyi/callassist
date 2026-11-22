@@ -15,7 +15,7 @@ export function preparationIssue(code:string,source:PreparationIssue["source"]="
  if(code==="unsupported_task"){kind=categories.length?"policy_restriction":"unsupported_capability";action="edit";}
  if(["required_information_missing","material_ambiguity"].includes(code)){kind="missing_information";action="clarify";}
  if(code==="INVALID_CALL_BRIEF"||code==="LIVE_V2_CONTEXT_TOO_LARGE"||code==="LIVE_CONTEXT_LIMIT_EXCEEDED"){kind="invalid_input";action="edit";}
- if(code==="BRIEF_COMPILER_UNAVAILABLE"){kind="provider_unavailable";action="retry";}
+ if(code==="BRIEF_COMPILER_UNAVAILABLE"||code==="BRIEF_COMPILATION_FAILED"){kind="provider_unavailable";action="retry";}
  if(/^(?:PREPARATION_.*(?:FULL|BUSY)|BETA_(?:BUDGET_.*|SPENDING_PAUSED)|RATE_LIMITED)$/.test(code)){kind="capacity_or_budget";action="wait";source="capacity";}
  if(code==="CALL_PREPARATION_TIMEOUT"){kind="pending";action="wait";}
  if(code==="CALL_PREPARATION_CANCELLED"){kind="cancelled";action="retry";}

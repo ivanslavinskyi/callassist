@@ -53,7 +53,7 @@ export function AdminPreparationSettings({ role }: { role: UserRole }) {
 export function RuntimeProfileStatus({ profile, locale }: { profile: NonNullable<PreparationSettingsView["runtimeProfile"]>; locale: UiLocale }) {
   const copy = runtimeProfileMessages[locale];
   return <section aria-label={copy.title}>
-    <h3>{copy.title}: {profile.name === "native_v2" ? "Native v2" : "Managed Live"}</h3>
+    <h3>{copy.title}: {profile.name === "native_v2_autonomy" ? "Native v2 · Live autonomy" : profile.name === "native_v2" ? "Native v2" : "Managed Live"}</h3>
     <p className={profile.ready ? undefined : "form-error"} role="status">{profile.ready ? copy.ready : copy.mismatch}</p>
     <p><code>{profile.release}</code> · {copy.compiler}: <code>{profile.compilerVersion}</code></p>
     <p>{copy.policy}: <code>{profile.actualPromptVersion}</code></p>

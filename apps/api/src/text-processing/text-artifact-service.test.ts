@@ -38,6 +38,14 @@ describe("text artifact orchestration boundaries", () => {
     expect(merged.findings[0]).toMatchObject({ certainty: "unknown", sourceSegmentIds: ["first", "later"] });
     expect(merged.findings[0]?.text).toContain("Review the cited");
   });
+  it("preserves v10 partial observations without treating different wording as a contradiction or a complete verdict",()=>{
+    const part=(text:string,id:string):CallSummaryPayload=>({schemaVersion:3,overview:[],
+      findings:[{id:"goal",label:"Hours",text,certainty:"reported",sourceSegmentIds:[id]}],
+      nextSteps:[{text:"Bring the form.",sourceSegmentIds:[id]}],unresolved:[],unresolvedDetails:[],appointmentExtraction:{candidates:[],conditions:[]}});
+    const merged=combinePayloads("call_summary",[part("Open on weekdays.","first"),part("Open Monday through Friday.","later")],"en","references") as CallSummaryPayload;
+    expect(merged.findings[0]).toEqual({id:"goal",label:"Hours",text:"Open on weekdays.\nOpen Monday through Friday.",certainty:"unknown",sourceSegmentIds:["first","later"]});
+    expect(merged.unresolvedDetails).toEqual([]);expect(merged.nextSteps).toEqual([]);expect(merged.assessment).toBeUndefined();
+  });
 
   it("enables real operation/direction independently from UI and voice locales", () => {
     const processor = new OpenAITextProcessor({ apiKey: "fixture", model: "fixture-model" });

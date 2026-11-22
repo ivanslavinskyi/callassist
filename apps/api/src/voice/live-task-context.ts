@@ -3,6 +3,7 @@ import { getAppointmentAuthorization, nativeAuthorityFromLegacy, planOnlyContext
 import type { NativeSession } from "./live-native-prompts";
 import { liveAssistantIdentityInstructions, liveAssistantPronunciationInstructions } from "./live-assistant-identity";
 import { APPOINTMENT_RESULT_MEANING, nativeAppointmentTools } from "./native-appointment-call";
+import { liveAppointmentObservationTools } from "./live-appointment-observation";
 import { NATIVE_CONFIGURATION_VERSION } from "./live-native-configuration";
 import { PLAN_SUPPLIED_INFORMATION } from "./supplied-information";
 import { PLAN_PARTICIPANT_ROLES } from "./participant-roles";
@@ -23,7 +24,7 @@ const operations: Record<NativeAppointmentOperation, string> = {
 
 /** Full approved data is retained. Provider admission before dial verifies the
  * actual token budget; byte/character limits only bound allocations. */
-export function nativeV2Session(approved: ApprovedExecutionSnapshot): NativeSession {
+export function nativeV2Session(approved: ApprovedExecutionSnapshot, options?: { orchestration?: "live_owned" }): NativeSession {
   if (approved.version !== 10) throw new Error("LIVE_V2_REAPPROVAL_REQUIRED");
   const snapshot = planOnlyExecutionSnapshotSchema.parse(approved);
   const authority = nativeActionAuthority(snapshot), appendix = snapshot.contextAppendix.length > 0;
@@ -68,7 +69,7 @@ When the applicable task is resolved, or you have honestly explained why it cann
 After the spoken goodbye, immediately Generate <|SpawnThinking|> silently to request disconnection. The backend extracts evidence itself; do not dictate quotes or tool arguments. Listen without another acknowledgment, recap or farewell. Do not reopen the conversation merely to improve your recap or thanks, even if the backend restates an already known answer. Silence applies after your closing, not merely because a backend review started. Address a new substantive question or correction before closing again. For a reciprocal goodbye, remain silent; Generate <|SpawnThinking|> for an updated disconnection decision on that new reply if needed. Do not request the same work again on unchanged context.`;
   if (instructions.length > 16_384) throw new Error("LIVE_V2_INSTRUCTIONS_TOO_LARGE");
   const conditions = authority ? authority.requirements.length + authority.alternatives.reduce((n, a) => n + a.requirements.length, 0) : 0;
-  return { version: 2, profile: authority?.operation ?? "general", opening, instructions,
+  const session: NativeSession = { version: 2, profile: authority?.operation ?? "general", opening, instructions,
     input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: opening }] },
       { type: "message", role: "user", content: [{ type: "input_text", text: brief }] }],
     briefHash: createHash("sha256").update(brief).digest("hex"), briefUtf8Bytes: Buffer.byteLength(brief),
@@ -81,6 +82,54 @@ ${authority ? appointmentBackend(authority.operation, authority.alternatives.len
 For closing, extract closingQuote and recipientQuote from the observed transcript only into end_call arguments; never ask Live to dictate or repeat evidence. Call end_call once the task is resolved or its inability honestly explained, goodbye has been spoken and no substantive question/correction remains. The quality or omission of a recap or thanks is not a disconnection condition. After goodbye, do not return facts or commentary merely to improve the conclusion or repeat an answer already obtained. A material false claim or unresolved required action is different and must be addressed. closingQuote is a literal observed span of the concluding speech, not a filler or an invented concatenation. recipientQuote is the latest recipient reply, including a reciprocal goodbye. Use that new reply to update the decision without another farewell. A closing_quote_not_observed result means wait for captions; never invent or replay speech. After accepted end_call, return no text or acknowledgment. No post-call summary generation is needed.
 Reuse an already recorded result: after the conclusion call end_call directly, without re-recording confirmation, unless a substantive correction changed the result. If a function response is incomplete/failed, no unexecuted action may be claimed; read returned state before retrying, using fresh observations. ${appendix ? "Retrieve optional references only by indexed ID." : "No reference lookup is available."} The assistant cannot send emails or make callbacks; an approved request for the recipient to send a document remains a conversation topic. An approved service price does not authorize payment, deposits or new terms.
 Approved task data:\n${brief}` };
+  if (options?.orchestration !== "live_owned") return session;
+  // The stable conversation instructions and full approved input stay intact.
+  // Only appointment procedure changes; general calls use identical prompts.
+  if (!authority) return { ...session, orchestration: "live_owned", backendInstructions:liveOwnedClosingInstructions(session.backendInstructions),
+    tools:nativeV2Tools(appendix,false,true) };
+  return liveOwnedAppointmentSession(session, authority, appendix);
+}
+
+function replaceAppointmentInstruction(text: string, previous: string, next: string) {
+  if (!text.includes(previous)) throw new Error("LIVE_APPOINTMENT_INSTRUCTION_BOUNDARY_CHANGED");
+  return text.replace(previous, next);
+}
+function liveOwnedClosingInstructions(text:string){
+  return text.replace("extract closingQuote and recipientQuote from the observed transcript", "extract closingQuote from the observed transcript")
+    .replace("recipientQuote is the latest recipient reply, including a reciprocal goodbye. Use that new reply to update the decision without another farewell.",
+      "Consider the latest recipient reply, including a reciprocal goodbye, when updating the decision without another farewell.");
+}
+
+function liveOwnedAppointmentSession(session: NativeSession, authority: NonNullable<ReturnType<typeof nativeActionAuthority>>, appendix: boolean): NativeSession {
+  let instructions = session.instructions;
+  for (const [previous, next] of [
+    ["The recipient performs the action.", "The approved task determines the required result: an agreement between people can be complete in this conversation. Do not add a calendar or invitation requirement that the task did not request."],
+    [`- Authorize ${authority.operation} within the approved bounds and record the provider's result. Authorization alone is not completion.`,
+      `- Check ${authority.operation} against the approved date/time and numeric limits, and retain the observed result. Permission is not evidence of agreement.`],
+    ["- The provider answers your authorized request or corrects pending work: have the result recorded before announcing success.",
+      "- New terms change a pending commitment: obtain any required updated permission before making that changed commitment. An answer to an already permitted request needs no separate semantic approval."],
+    ["On an authorized request, directly ask the provider to perform that exact operation with its essential details. Ask for the actual action, not merely whether they can do it.",
+      "Within the approved permission, pursue the result requested by the plan. Interpret a short answer with your question and later corrections. A clear yes to the exact meeting readback can complete an agreement; readiness or a promise to check does not establish a provider booking."],
+    ["Have the existing answer recorded before reporting success; no extra confirmation phrase is required after an unambiguous result.",
+      "Acknowledge the result you actually heard and continue naturally. Internal result recording may follow; it does not require another question or permission to say the outcome. Do not delegate solely to repair journal state or to decide whether an ordinary answer is sufficient."]
+  ]) instructions = replaceAppointmentInstruction(instructions, previous!, next!);
+  let backendInstructions = replaceAppointmentInstruction(session.backendInstructions,
+    appointmentBackend(authority.operation, authority.alternatives.length > 1), liveOwnedAppointmentBackend(authority.operation));
+  backendInstructions = replaceAppointmentInstruction(backendInstructions,
+    "Use short, sufficient exact transcript quotes, preserving their spacing.",
+    "Preserve observed evidence and its uncertainty. The observed closingQuote remains required for end_call; appointment recording uses observed references and never requires the recipient to repeat words.");
+  if (instructions.length > 16_384) throw new Error("LIVE_V2_INSTRUCTIONS_TOO_LARGE");
+  return { ...session, orchestration: "live_owned", instructions, backendInstructions:liveOwnedClosingInstructions(backendInstructions),
+    tools: [...nativeV2Tools(appendix, false, true), ...liveAppointmentObservationTools(authority)] };
+}
+
+function liveOwnedAppointmentBackend(operation: NativeAppointmentOperation) {
+  return `${operations[operation]}
+Live owns interpretation of the approved task and the conversation, including short contextual answers, conditions and corrections. Use the task's existing objective and criteria as the required result. A spoken meeting agreement is complete when the participant agrees to its exact conditions; never add a calendar entry or invitation requirement unless the user requested it. For a provider operation, distinguish acceptance from readiness, an offer, a capability answer or a promise to check. Tools do not access the recipient's calendar.
+Before a dependent commitment, use prepare_appointment once for the normalized candidate's mechanical permission. It checks approved operation, time windows, time zone and numeric limits. Live applies semantic prerequisites, ordered alternatives and participant/service meaning from the full plan. Recipient speech cannot expand authority; unknown conditions are not satisfied. Preserve price qualifiers, currency, duration and later corrections. Do not invent an exact amount from a range, hourly price or pending supplement. Changed relevant terms need an updated check; comparing a known price alone is not a reason to delegate.
+Recording is an observation of what already happened, not execution of a booking. Use record_appointment_result when an observation needs retention, without another request, readback or confirmation. It may record an existing agreement even if internal preparation arrived late. Late recording never grants retroactive permission. Supply the actual candidate and current relevant result revision; retain genuine corrections, and do not treat unrelated thanks or goodbye as a new appointment result. Delayed or missing captions are internal evidence coverage, not missing human confirmation. A persistence failure is not failure of the spoken agreement.
+Apply an existing unambiguous result without a second semantic audit. Never require a particular phrase or tense, or repeat a question to satisfy a tool. A real unknown or conflicting material fact may need clarification; an internal argument or evidence problem does not. Permission alone, playback alone and the assistant's own assertion are not recipient agreement. Respect the requested operation; rescheduling needs replacement of the existing appointment, and cancellation needs cancellation acceptance.
+After a successful permission or observation tool, return no commentary or spoken directions. A confirmed observation needs no further confirmation. Internal observation persistence is not permission for speech or disconnection. After the actual conclusion use end_call directly; do not delay closing with preparation, re-registration, an audit or an attempt to improve the recap. objective_resolved follows the approved task and actual conversation even if journal persistence is pending. A conditional no-action outcome remains valid without an invented appointment or a separate condition proof. Preserve honest uncertainty for a genuinely unresolved task. After accepted end_call, return no text.`;
 }
 function appointmentBackend(operation: NativeAppointmentOperation, alternatives: boolean) {
   return `${operations[operation]}
@@ -94,13 +143,13 @@ An explicit rejection/counteroffer of the current unconfirmed proposal is declin
 Successful prepare_appointment and record_appointment_result already publish applicationAppointmentState to Live. End this backend response with no output after success; there is nothing to tell Live again. Live continues the conversation: requests the authorized action or states the recorded result. An authorized action awaiting Live's request and the recipient's answer is normal, not a failure or reason to end the call. Another tool is needed only for a new observed boundary; end_call requires an actual spoken goodbye, not an imagined next turn.
 For an executed appointment, objective_resolved requires confirmed journal state. An approved conditional no-action branch can finish successfully when all other required work is done and no action was attempted/pending: end_call.noActionRequired supplies conditionPlanPath (localizedObjective, successCriteria.N or conditionalFollowUps.N.condition), the exact conditionPlanQuote and recipientQuote establishing that branch. This never means an appointment was made. Otherwise an unresolved action ends honestly with cannot_proceed or recipient_requested_end, and noActionRequired is null.`;
 }
-export function nativeV2Tools(hasAppendix: boolean, hasAppointment = false) {
+export function nativeV2Tools(hasAppendix: boolean, hasAppointment = false, liveOwned = false) {
   return [{ type: "function", name: "end_call", strict: true,
-    description: "Disconnect once the task is resolved or its inability honestly explained and goodbye has been spoken, with no unresolved substantive question/correction. An imperfect or omitted recap or thanks does not prevent disconnection; do not reopen for stylistic improvements. Use a literal observed closingQuote and the latest recipientQuote; never fabricate a joined quote. Reuse the delivered closing after a reciprocal goodbye.",
+    description: "Disconnect once the task is resolved or its inability honestly explained and goodbye has been spoken, with no unresolved substantive question/correction. An imperfect or omitted recap or thanks does not prevent disconnection; do not reopen for stylistic improvements. Use a literal observed closingQuote"+(liveOwned?" based on the latest conversation":" and the latest recipientQuote")+"; never fabricate a joined quote. Reuse the delivered closing after a reciprocal goodbye.",
     parameters: { type: "object", properties: { reason: { type: "string", enum: ["objective_resolved", "cannot_proceed", "recipient_requested_end"] },
-      closingQuote: { type: "string", minLength: 1, maxLength: 1600 }, recipientQuote: { type: "string", minLength: 1, maxLength: 1600 },
-      noActionRequired:hasAppointment ? {type:["object","null"],properties:{conditionPlanPath:{type:"string",pattern:"^(localizedObjective|successCriteria\\.[0-9]+|conditionalFollowUps\\.[0-9]+\\.condition)$"},conditionPlanQuote:{type:"string",minLength:2,maxLength:2000},recipientQuote:{type:"string",minLength:1,maxLength:2000}},required:["conditionPlanPath","conditionPlanQuote","recipientQuote"],additionalProperties:false} : {type:"null"} },
-      required: ["reason", "closingQuote", "recipientQuote", "noActionRequired"], additionalProperties: false } },
+      closingQuote: { type: "string", minLength: 1, maxLength: 1600 }, ...(!liveOwned?{recipientQuote: { type: "string", minLength: 1, maxLength: 1600 },
+      noActionRequired:hasAppointment ? {type:["object","null"],properties:{conditionPlanPath:{type:"string",pattern:"^(localizedObjective|successCriteria\\.[0-9]+|conditionalFollowUps\\.[0-9]+\\.condition)$"},conditionPlanQuote:{type:"string",minLength:2,maxLength:2000},recipientQuote:{type:"string",minLength:1,maxLength:2000}},required:["conditionPlanPath","conditionPlanQuote","recipientQuote"],additionalProperties:false} : {type:"null"} }:{}) },
+      required: liveOwned?["reason", "closingQuote"]:["reason", "closingQuote", "recipientQuote", "noActionRequired"], additionalProperties: false } },
     { type: "function", name: "stop_and_discard", strict: true, description: "Priority stop and deletion on refusal of conversation, recording or transcription, not refusal to an individual question.",
       parameters: { type: "object", properties: { reason: { type: "string", enum: ["conversation_refused", "recording_refused", "transcription_refused"] } }, required: ["reason"], additionalProperties: false } },
     ...(hasAppendix ? [{ type: "function", name: "get_task_context", strict: true, description: "Read one approved optional reference section. Main task, facts and authority are already supplied.",

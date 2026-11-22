@@ -46,7 +46,7 @@ export function evidencedSummary(artifact: CallTextArtifact | undefined, revisio
   if (parsed.data.appointmentResult) {
     const result=parsed.data.appointmentResult, context=artifact.sourceContext;
     const authority=context && (context.version===2||context.version===3) ? context.nativeAppointmentAuthorization : context?.appointmentAuthorization;
-    if (!artifact.generatorVersion.startsWith("summary-v9:") || !authority || result.operation!==authority.operation ||
+    if (!/^summary-v(?:9|10):/.test(artifact.generatorVersion) || !authority || result.operation!==authority.operation ||
         result.representedPerson!==context?.representedPerson || result.sourceSegmentIds.some(id=>!ids.has(id)) ||
         (result.status==="confirmed" && !revision.segments.some(s=>s.role==="recipient"&&result.sourceSegmentIds.includes(s.id)))) return null;
   }

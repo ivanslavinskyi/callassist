@@ -6,6 +6,12 @@ export const runtimeProfiles = {
     compilerVersion: "brief-compiler-17", planSchemaVersion: "11",
     runtimeVersion: "live-plan-only-2026-11-12.2", minimumMigration: "0116_preparation_validation_events.sql"
   },
+  native_v2_autonomy: {
+    name: "native_v2_autonomy", release: "native-v2-autonomy-2026-11-22-v2", mode: "live_native_v2",
+    experiment: "native_v2", promptVersion: "preparation-live-autonomous-2026-11-22",
+    compilerVersion: "brief-compiler-17", planSchemaVersion: "11",
+    runtimeVersion: "live-owned-2026-11-22.2", minimumMigration: "0116_preparation_validation_events.sql"
+  },
   managed: {
     name: "managed", release: "managed-v9", mode: "unified_live",
     experiment: "off", promptVersion: "preparation-2026-10-05",
@@ -18,7 +24,8 @@ export type RuntimeProfile = typeof runtimeProfiles[keyof typeof runtimeProfiles
 export function selectedRuntimeProfile(environment: NodeJS.ProcessEnv = process.env): RuntimeProfile | null {
   const name = environment.CALL_RUNTIME_PROFILE?.trim();
   if (!name) return null; // Existing installations retain explicit low-level configuration.
-  if (name !== "native_v2" && name !== "managed") throw new Error("CALL_RUNTIME_PROFILE must be native_v2 or managed");
+  if (name !== "native_v2" && name !== "native_v2_autonomy" && name !== "managed")
+    throw new Error("CALL_RUNTIME_PROFILE must be native_v2, native_v2_autonomy or managed");
   const profile = runtimeProfiles[name];
   for (const [key, expected] of Object.entries({ VOICE_RUNTIME_DRIVER: "live", VOICE_RUNTIME_LIVE_FALLBACK: "false",
     VOICE_RUNTIME_LIVE_EXPERIMENT: profile.experiment, REALTIME_AGENT_HANGUP_ENABLED: "true" })) {

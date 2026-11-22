@@ -27,13 +27,14 @@ export interface LiveLifecycle {
   ready(): void;
   activity(event: "started" | "stopped" | null, voicedMs?: number): void;
   audio(payload: string): void;
-  transcript(role: "recipient" | "assistant", text: string, startMs: number, endMs: number, persist: () => void): boolean;
+  transcript(role: "recipient" | "assistant", text: string, startMs: number, endMs: number, persist: () => void, recipientEpoch?: number): boolean;
   tool(call: { name: string; arguments: string }, current: () => boolean): Promise<Record<string, unknown>>;
 }
 
 export type OpenAILiveBridgeOptions = OpenAIRealtimeBridgeOptions & {
   nativeExperiment?: boolean;
   nativeV2?: boolean;
+  nativeOrchestration?: "live_owned";
   liveModel?: string;
   delegationModel?: string;
   speechModel?: string;

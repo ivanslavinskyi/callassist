@@ -2946,7 +2946,7 @@ export class PostgresCallRepository implements CallRepository {
     await this.#sql.begin(async tx => {
       const [attempt] = await tx`SELECT a.id FROM call_attempts a JOIN call_briefs b ON b.id=a.call_brief_id
         WHERE a.id=${parsed.callAttemptId} AND a.call_brief_id=${parsed.callBriefId} AND a.compilation_snapshot_hash=${parsed.snapshotHash}
-        AND a.ended_at IS NULL AND b.data_deleted_at IS NULL FOR UPDATE OF b`;
+        AND b.data_deleted_at IS NULL FOR UPDATE OF b`;
       if (!attempt) throw new CallRepositoryError("TEXT_ARTIFACT_STALE");
       const [prior] = await tx`SELECT payload_ciphertext FROM call_terminal_decisions WHERE call_attempt_id=${parsed.callAttemptId} AND revision=${parsed.revision}`;
       if (prior) {

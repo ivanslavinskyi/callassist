@@ -406,7 +406,8 @@ export class InMemoryCallRepository implements CallRepository {
   async recordTerminalDecision(input: TerminalDecision) {
     const parsed = terminalDecisionSchema.parse(input);
     const attempt = this.#attempts.get(parsed.callBriefId)?.find(a => a.id === parsed.callAttemptId);
-    if (!attempt || attempt.compilationSnapshotHash !== parsed.snapshotHash || attempt.endedAt) throw new CallRepositoryError("TEXT_ARTIFACT_STALE");
+    // This is historical audit evidence, not permission to keep or reopen a call.
+    if (!attempt || attempt.compilationSnapshotHash !== parsed.snapshotHash) throw new CallRepositoryError("TEXT_ARTIFACT_STALE");
     if(this.nativeLive.states.get(parsed.callAttemptId)?.state && this.nativeLive.states.get(parsed.callAttemptId)!.state!=="active") throw new Error("LIVE_CONVERSATION_DISCARDED");
     const key = `${parsed.callAttemptId}:${parsed.revision}`;
     const prior = this.#terminalDecisions.get(key);
@@ -1099,7 +1100,8 @@ export class InMemoryCallRepository implements CallRepository {
     for (const [id, row] of this.#preparationAdmissions) if (row.at <= Date.now()-60000) this.#preparationAdmissions.delete(id);
     const capacity = this.#preparationSettings.capacity, fraction = (100-capacity.voiceReservePercent)/100;
     const rows = [...this.#preparationAdmissions.values()];
-    if (rows.length >= Math.floor(capacity.providerRequestsPerMinute*fraction) ||
+    // A positive configured rate must retain one whole preparation request.
+    if (rows.length >= Math.max(1,Math.floor(capacity.providerRequestsPerMinute*fraction)) ||
         rows.reduce((sum,row) => sum+row.tokens,0)+estimatedTokens > Math.floor(capacity.providerTokensPerMinute*fraction)) {
       throw new PreparationPolicyError("PREPARATION_PROVIDER_BUSY", rows.length ? Math.max(1000,Math.min(...rows.map(row=>row.at))+60000-Date.now()) : 60000);
     }
@@ -4473,7 +4475,8 @@ export class InMemoryCallRepository implements CallRepository {
     if (!revision || !attempt || attempt.compilationId !== artifact.compilationId || !compilation?.compiledBrief ||
       revision.sourceHash !== artifact.sourceHash || !this.#authorizedRecordingAttempts.has(attempt.id)) throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");
     let decision;
-    try { decision=validateFinalAssessment(artifact.payload.assessment,revision.segments,compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`)); }
+    try { decision=validateFinalAssessment(artifact.payload.assessment,revision.segments,compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`),
+      artifact.generatorVersion.startsWith("summary-v10:") ? "source_references" : undefined); }
     catch {throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");}
     const prior=this.#assessments.get(attempt.id);
     if (artifact.contextHash) this.#assessmentRevisions.set(artifact.id, { callAttemptId: attempt.id, compilationId: artifact.compilationId!,

@@ -10,7 +10,7 @@ const cli = fileURLToPath(new URL("../dist/db/configure-runtime-profile.js", imp
 let sql: postgres.Sql | undefined;
 try {
   await fixture.setup(); sql = postgres(fixture.url, { max: 1, onnotice: () => undefined });
-  function run(profile: "native_v2" | "managed", args: string[], expectedExit = 0) {
+  function run(profile: "native_v2" | "native_v2_autonomy" | "managed", args: string[], expectedExit = 0) {
     const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", timeout: 30000,
       env: { ...process.env, NODE_ENV: "production", DATABASE_URL: fixture.url, STORAGE_DRIVER: "postgres",
         CALL_RUNTIME_PROFILE: profile, VOICE_RUNTIME_DRIVER: "", VOICE_RUNTIME_LIVE_FALLBACK: "",
@@ -29,15 +29,23 @@ try {
   }
   await sql`INSERT INTO schema_migrations(name,checksum_sha256,applied_at)
     VALUES(${migration!.name},${migration!.checksum_sha256},${migration!.applied_at})`;
-  const inspect = (profile: "native_v2" | "managed", args: string[], expectedExit = 0) => JSON.parse(run(profile, args, expectedExit).stdout);
+  const inspect = (profile: "native_v2" | "native_v2_autonomy" | "managed", args: string[], expectedExit = 0) => JSON.parse(run(profile, args, expectedExit).stdout);
   assert.equal(inspect("native_v2", ["--check"], 1).ready, false);
   assert.equal(inspect("native_v2", []).changed, false);
   assert.equal(inspect("native_v2", ["--apply"]).changed, true);
   assert.equal(inspect("native_v2", ["--apply"]).changed, false);
   assert.equal(inspect("native_v2", ["--check"]).ready, true);
+  // New autonomy preparations omit the semantic auditor. Explicit activation
+  // changes only future work; stable rollback restores its pinned policy.
+  assert.equal(inspect("native_v2_autonomy", ["--check"], 1).ready, false);
+  assert.equal(inspect("native_v2_autonomy", ["--apply"]).changed, true);
+  assert.equal(inspect("native_v2_autonomy", ["--check"]).ready, true);
+  assert.equal(inspect("native_v2_autonomy", ["--apply"]).changed, false);
+  assert.equal(inspect("native_v2", ["--check"], 1).ready, false);
+  assert.equal(inspect("native_v2", ["--apply"]).changed, true);
   assert.equal(inspect("managed", ["--apply"]).changed, true);
   assert.equal(inspect("managed", ["--check"]).ready, true);
-  assert.equal((await sql`SELECT count(*)::int AS count FROM preparation_settings_audit`)[0]!.count, 2);
+  assert.equal((await sql`SELECT count(*)::int AS count FROM preparation_settings_audit`)[0]!.count, 4);
   console.log(JSON.stringify({ event: "built_runtime_profiles_verified", migrationOnCheck: false,
-    nativeActivation: true, idempotent: true, managedRollback: true, providerTraffic: false }));
+    nativeActivation: true, idempotent: true, autonomySwitchAndRollback: true, managedRollback: true, providerTraffic: false }));
 } finally { await sql?.end(); await fixture.teardown(); }

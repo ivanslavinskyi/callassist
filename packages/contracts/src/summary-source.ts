@@ -52,7 +52,7 @@ export const summaryCalendarSchema = z.strictObject({
 export type SummaryCalendar = z.infer<typeof summaryCalendarSchema>;
 
 export function supportsSummaryAssessment(version: string): boolean {
-  return version.startsWith("summary-v3:") || /^summary-v[456789]:grounded-v3:/.test(version);
+  return version.startsWith("summary-v3:") || /^summary-v(?:[456789]|10):grounded-v3:/.test(version);
 }
 
 /** Published conversation evidence, never a live authorization or calendar receipt. */

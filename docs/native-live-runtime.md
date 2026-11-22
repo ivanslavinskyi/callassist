@@ -1,7 +1,7 @@
 # Native GPT-Live runtime
 
-**Status:** Stable checkpoint `stable-2026-11-13`, accepted by the user after local testing. Production rollout remains separate.\
-**Source reviewed:** 2026-11-13.\
+**Status:** Stable checkpoint of 2026-11-22, accepted by the user after local testing; production rollout remains separate.\
+**Source reviewed:** 2026-11-22; current profile `native_v2_autonomy`, runtime `live-owned-2026-11-22.2`.\
 **Audience:** engineers changing preparation, voice, appointment actions, results or accounting.
 
 This is the maintained specification for `live_native_v2`. It describes application
@@ -14,12 +14,21 @@ provide dated evidence for their respective changes. The
 the previous contracts and rollout. The [10 November stabilization record](plans/native-runtime-plan-boundary-stabilization-2026-11-10.md)
 records that stabilization. The
 [11 November validation record](reports/preparation-holistic-validation-2026-11-11.md)
-records the current preparation/appointment changes, checks and user-reported local acceptance.
+records the preparation/appointment changes, checks and user-reported local acceptance at that date.
 The [12 November stable checkpoint](reports/native-brand-stable-2026-11-12.md)
 records the subsequent accepted pronunciation, German greeting and display spelling.
 The [13 November checkpoint](reports/preparation-results-stable-2026-11-13.md)
 retains that voice implementation and updates preparation, display translation and
-post-call assessment. See the [activation list](plans/production-activation-stable-2026-11-13.md).
+post-call assessment. These dated records remain historical.
+
+The accepted `native_v2_autonomy` profile implements the
+[22 November simplification plan](plans/live-orchestration-simplification-2026-11-22.md).
+Its selector keeps the existing name; `native_v2` remains a compatibility/rollback
+profile with its original instructions and journal gates. See the
+[current checkpoint](reports/live-orchestration-stable-2026-11-22.md) and separate
+[activation list](plans/production-activation-stable-2026-11-22.md).
+The latest local call verified closing, but did not call `prepare_appointment`;
+acceptance does not establish that pre-commitment delegation works in every call.
 
 ## Architecture and ownership
 
@@ -56,17 +65,52 @@ flowchart LR
   Tools --> Journal[(Action and privacy journals)]
   Live --> Transcript[Original transcript]
   Transcript --> Result[Summary and assessment]
-  Journal --> Result
+  Journal --> History[Diagnostics and history]
   Result --> UI[Card, export and notifications]
 ```
 
 There is no per-turn host approval or application TTS for ordinary native-v2 speech.
 There is still orchestration at admission, refusal, action, completion and failure
 boundaries. Bounded recovery can request a silent backend review if the model misses
-a necessary action-result or closing delegation. Missing-result recovery is
-deduplicated for the current observed recipient input; a later answer can resolve
-an earlier inconclusive attempt without another commitment. Unchanged input never
-starts another result review.
+closing delegation. The compatibility `native_v2` profile additionally retains its
+missing-action-result review, deduplicated for the current observed recipient input.
+
+The current profile removes appointment-result recovery and the confirmed-journal
+prerequisite for task completion. Live interprets the actual task and spoken answer;
+the host checks typed mechanical limits before a dependent commitment. Recording
+that answer is an observation, which can arrive late and does not gate ordinary
+speech or hangup. Missing captions and persistence failures are diagnostic facts,
+not requests for new human confirmation. There is no additional semantic reviewer.
+
+`prepare_appointment` checks operation, existing arrangement identity, approved
+date/time window and zone, DST and past-time validity, explicit price/currency and
+finish limits, and unapproved terms. Live retains responsibility for prose conditions,
+service/recipient meaning, alternative order and the contextual meaning of “yes”.
+Unknown price is distinct from free; it is not silently converted to zero.
+The host does not independently know whether the recipient's calendar is available.
+
+`record_appointment_result` retains Live's result even without an earlier journal
+entry. It never fabricates prior authorization or played delivery. Optional quotation
+links improve trace coverage without becoming a speech prerequisite. The host binds
+the observation to the backend response's actual input generation; an older result
+cannot overrule newer input. Proposal revisions prevent conflicting writes. These
+checks do not start a result-review loop or add a human confirmation step.
+
+The physical closing implementation is shared and unchanged. The current profile keeps
+farewell/quiet/interrupted-closing recovery and the two-second confirmed-result
+fallback, driven by a current in-memory observation rather than a database receipt.
+`end_call` still requires observed closing speech and a current backend response,
+followed by the existing quiet, matching playback acknowledgment and late-input guard.
+Its tool arguments are only `reason` and `closingQuote`; recipient context comes from
+the host. Journal and terminal-audit persistence do not delay that sequence.
+An exhausted backend failure ends the call as a technical failure, without sending
+internal failure narration back into Live or starting another speech-driven review.
+Explicit provider `responses_validation_failed` errors use the existing fatal path,
+including after `session.started`; a known invalid tool schema cannot leave an
+apparently ready session with unusable tools. Admission precedes dialing, but a
+provider rejection arriving after admission may still follow the dial request.
+See the
+[implementation and verification record](reports/live-orchestration-simplification-2026-11-22.md).
 
 Sources: [NativeLiveV2Call](../apps/api/src/voice/native-live-v2-call.ts),
 [Live transport and delegation](../apps/api/src/voice/live-conversation.ts),
@@ -76,7 +120,8 @@ Sources: [NativeLiveV2Call](../apps/api/src/voice/native-live-v2-call.ts),
 
 | Selection | Result |
 | --- | --- |
-| `CALL_RUNTIME_PROFILE=native_v2` | Native v2, compiler 17 preparation policy, hangup enabled; recommended |
+| `CALL_RUNTIME_PROFILE=native_v2_autonomy` | Current stable profile; autonomous compiler 17 preparation policy, preserved native speech and physical closing; recommended |
+| `CALL_RUNTIME_PROFILE=native_v2` | Compatibility/rollback profile with its original holistic preparation and journal rules; same upgraded build |
 | `CALL_RUNTIME_PROFILE=managed` | Managed Live, compiler 6 policy required, hangup enabled; rollback |
 | `VOICE_RUNTIME_DRIVER=live`, fallback `false`, experiment `off` | Managed `unified_live`; default selection |
 | Same settings, experiment `native_v1` | Earlier informational experiment; eligibility may select managed control |
@@ -94,16 +139,17 @@ Automatic fallback and the Realtime driver remain incompatible with native v2.
 [voice-runtime.ts](../apps/api/src/config/voice-runtime.ts); startup requirements are
 checked in [runtime-environment.ts](../apps/api/src/config/runtime-environment.ts).
 
-| Contract | Current native plan-only path | Compatibility |
+| Contract | Current `native_v2_autonomy` path | Compatibility |
 | --- | --- | --- |
-| Preparation prompt policy | `preparation-live-holistic-2026-11-13-v2` | Preparation instructions only; previously pinned policies retain their compiler behavior |
+| Preparation prompt policy | `preparation-live-autonomous-2026-11-22` | `native_v2` keeps `preparation-live-holistic-2026-11-13-v2`; previously pinned jobs keep their policy |
 | Compiler | `brief-compiler-17` | Earlier compilers remain readable; approved compiler-16 plans remain compatible with approval 10 |
 | Compiled plan | Schema `11` | Archived schemas are read through explicit readers |
 | Approved snapshot | Version `10` | Earlier versions remain readable; new preparation and approval required for native execution |
-| Terminal decision | Version `3` | Versions 1/2 remain readable; conditional evidence now refers to the approved plan |
-| Runtime and prompt identity | `live-plan-only-2026-11-12.2` | Frozen per-attempt descriptor and configuration hashes |
+| Terminal decision | Version `3` | Host observations retained; `native_v2` keeps conditional plan evidence; versions 1/2 remain readable |
+| Appointment journal | Schema `2`, observation with independent persistence | `native_v2` keeps schema 1; both remain readable |
+| Runtime and prompt identity | `live-owned-2026-11-22.2` | `native_v2` keeps `live-plan-only-2026-11-12.2`; per-attempt descriptor and hashes are frozen |
 | Opening | `native-declarative-v1` | Part of the approved snapshot |
-| Summary generator | `summary-v9` | Conversation-based assessment; earlier artifacts are preserved |
+| Summary generator | `summary-v10` | Conversation-based assessment and source references; queued/ready v9 and earlier artifacts are preserved |
 | Native evaluator format | `native-summary-v3` | Selected for context v2; v6/v7 retain their formats when replayed |
 | Telemetry archive | Root/schema `4` | Existing JSONL record versions `2`/`3` are retained |
 
@@ -125,7 +171,7 @@ Sources: [preparation policy](../packages/contracts/src/preparation-policy.ts),
 
 ## Task preparation and initial context
 
-Compiler 16 keeps original objective/context/facts/clarifications/delivery text in
+Since compiler 16, original objective/context/facts/clarifications/delivery text is kept in
 the saved compilation for preparation audit and post-call assessment. Approval 10
 contains only the complete localized execution plan, opening settings, spoken
 identities, action authority and localized optional references. It has no
@@ -134,11 +180,12 @@ Live and its Responses backend use this same approved task. Edits require a new
 compilation and approval. Snapshots 7/8/9 remain readable but require new preparation
 and approval before a call on this profile; there is no raw-source fallback.
 
-The existing combined audit checks both source fidelity and completeness of the
-execution projection. Relevant supplied facts, exact identifiers, disclosure
-conditions and conditional outcomes must be represented in the localized plan.
-Required facts cannot be hidden in an optional reference. No new model stage is
-added. Post-call assessment deliberately retains the saved original source;
+The current preparation policy uses one generation and bounded format repair,
+without a second semantic audit. The user reviews the complete resulting plan.
+Relevant supplied facts, exact identifiers, disclosure conditions and conditional
+outcomes must be represented in that localized plan; required facts cannot be hidden
+in an optional reference. The compatibility `native_v2` policy retains its combined
+source-fidelity/completeness audit. Post-call assessment retains the saved original source;
 its inputs and results are not injected into the conversation.
 
 `nativeV2Session` assembles:
@@ -154,11 +201,18 @@ tool responses nor recovery may read original task fields. Runtime role and
 information-sharing instructions refer to approved plan data; historical compiler
 instructions retain their original versions for audit compatibility.
 
-Conditional completion without an appointment uses terminal decision version 3:
+The complete approved primary context remains present from session startup; ordinary
+Live instructions, voices and media transport are preserved. Optional reference
+lookups do not replace it.
+
+In the compatibility `native_v2` profile, conditional completion uses terminal decision version 3:
 `conditionPlanPath` and `conditionPlanQuote` bind the condition to the immutable
 plan; `recipientQuote` binds its observed outcome to the conversation. The existing
 backend evaluates meaning and the host checks exact evidence and action state.
-An unknown or attempted action cannot be reported as not required.
+An unknown or attempted action cannot be reported as not required. The current
+profile leaves conditional meaning to Live and does not require these extra tool
+arguments or a journal entry to close. Its host-derived terminal audit is independent
+of the post-call task assessment.
 
 After new recipient text suspends an accepted closing, old playback marks lose
 permission to hang up. One existing state update informs Live; the existing quiet
@@ -184,7 +238,7 @@ person. This adds no ordinary-turn gate, request or script.
 | --- | --- |
 | Compiler | Preserve source facts and conditional relationships; derive explicit scheduling authority; resolve relative dates without inventing permissions |
 | Live | Brief introduction and notice, readiness question, one useful question at a time, progressive disclosure, natural wording, explicit delegation triggers |
-| Backend | Detailed action procedure, exact evidence quotes, uncertainty, correction/status recovery and tool sequencing |
+| Backend | Mechanical permission before dependent commitment, optional observation recording, current closing quote and silent tool continuation; earlier evidence procedure remains pinned to `native_v2` |
 | Evaluator | Full original task, original transcript evidence, conditional criteria and independent action disposition |
 
 For a task such as “ask the price; book only if the price is acceptable,” the
@@ -282,13 +336,34 @@ Common tools are `end_call` and `stop_and_discard`. `get_task_context` is added 
 when the snapshot contains an appendix. The strict tool schemas and handlers are
 the executable contract; the capability description in a prompt is insufficient.
 
-For `general`, `end_call.noActionRequired` is required to be `null`; its schema
+The current profile exposes `end_call(reason, closingQuote)` for every task profile;
+there is no `recipientQuote` or `noActionRequired` argument. In compatibility
+`native_v2`, `end_call.noActionRequired` is required to be `null` for `general`; its schema
 cannot accept appointment-only conditional evidence. A non-null value reaching the
 handler is rejected with a focused instruction to use null and keep the observed
-closing, without another farewell. Appointment profiles retain the conditional
+closing, without another farewell. Its appointment profiles retain the conditional
 evidence object and its existing authorisation/observation checks.
 
 ### Action lifecycle
+
+For current `native_v2_autonomy` calls:
+
+1. Before a dependent commitment, the backend calls `prepare_appointment` with
+   the current proposal. The host checks typed mechanical authority; permission
+   neither books a calendar nor establishes recipient agreement.
+2. Live interprets the answer and continues the actual conversation. It may record
+   that interpretation with `record_appointment_result`, including a late result
+   without an earlier journal row. This never invents prior tool permission.
+3. The observation is available in memory before its independent durable write.
+   Optional quote links and delayed captions are diagnostics, not semantic gates.
+   Host-bound input epochs and action revisions prevent stale results from becoming
+   current confirmation. New recipient input also suppresses an obsolete two-second
+   confirmed-result closing reminder.
+4. Rechecking the same proposal does not require a status-only ritual merely because
+   local state is uncertain. It does not promote that state to confirmed or authorize
+   duplicate commitments. Changed proposals and superseded revisions remain fenced.
+
+The following evidence-driven lifecycle is retained only for compatibility `native_v2`:
 
 1. Backend calls `prepare_appointment` before a binding spoken request or acceptance.
    The application validates operation, approved calendar bounds, conditions,
@@ -305,12 +380,12 @@ evidence object and its existing authorisation/observation checks.
    can confirm the arrangement, while capability, availability and a promise only
    to check cannot. No fixed phrase or grammatical tense is required.
 
-The journal is scoped to attempt and snapshot. Revisions, episode identity and
+This compatibility journal is scoped to attempt and snapshot. Revisions, episode identity and
 idempotent results survive retries. An explicit matching decline can allow another
 authorized proposal. `first_matching` means a qualifying offered slot, not the
 earliest possible slot; earliest-selection modes require their own quoted evidence.
 
-The `prepare_appointment` schema is derived from that same approved authority:
+Its `prepare_appointment` schema is derived from that same approved authority:
 operation and time zone are fixed, alternative and requirement IDs are enumerated,
 and no approved requirements means an empty evidence array. The existing validator
 still enforces the selected branch and earlier alternatives. Price, availability and
@@ -328,7 +403,7 @@ and generation, with optional validation category/field, observation revision an
 SHA-256 hashes of expected/received IDs. Raw IDs and quotes remain in the protected
 tool trace. Existing events without these optional fields remain valid.
 
-Quoted amounts, currency and required duration are checked deterministically.
+In that compatibility path, quoted amounts, currency and required duration are checked deterministically.
 The parser accepts supported numeric/word forms, rejects inconsistent totals and
 qualified prices, and distinguishes a free service from a free estimate or waived
 deposit. Receipts retain the checked quote, offsets and text hash. Later numeric
@@ -336,7 +411,7 @@ corrections are rechecked at result and completion boundaries. Unsupported wordi
 remains unverified. Backend interpretation still determines whether a statement
 semantically satisfies a condition; exact quote presence alone cannot prove that.
 
-These tools journal a **spoken arrangement**. They do not connect to the recipient's
+In both profiles these tools journal a **spoken arrangement**. They do not connect to the recipient's
 calendar, send payment, pay a deposit, send an email or schedule an application callback.
 
 Live owns ordinary replies, useful follow-ups and discussion of nonbinding options.
@@ -348,7 +423,9 @@ authorization and journal messages are never spoken instructions. Live waits onl
 commitment actually depends on, and incorporates late results into the current
 conversation without replaying completed work.
 
-Sources: [authority validation](../apps/api/src/appointments/native-appointment-authorization.ts),
+Sources: [current mechanical authority](../apps/api/src/appointments/live-appointment-authorization.ts),
+[observation journal](../apps/api/src/voice/live-appointment-observation.ts),
+[compatibility authority validation](../apps/api/src/appointments/native-appointment-authorization.ts),
 [numeric evidence](../apps/api/src/appointments/native-terms-evidence.ts),
 [action handler and tool schemas](../apps/api/src/voice/native-appointment-call.ts),
 [journal contract](../packages/contracts/src/native-appointment.ts).
@@ -357,8 +434,9 @@ Sources: [authority validation](../apps/api/src/appointments/native-appointment-
 
 Live states the main outcome with its actual subject, thanks the recipient and
 says goodbye **before** delegating `end_call`. It should not enumerate every fact,
-criterion or internal check. The tool requires observed closing speech and the
-latest recipient quote. A substantive correction must be handled; a reciprocal
+criterion or internal check. The tool requires observed closing speech and a current
+input generation; compatibility `native_v2` also checks the latest recipient quote.
+A substantive correction must be handled; a reciprocal
 goodbye can reuse the existing closing without repeating it.
 
 Normally the conclusion is one or two short sentences containing the actual answer
@@ -372,12 +450,19 @@ elements must not reopen the conversation. A new substantive question, correctio
 false result claim or unresolved required action still requires handling.
 
 Live generates `<|SpawnThinking|>` silently after its farewell and listens. The
-backend alone extracts `closingQuote` and `recipientQuote` from the observed
-transcript and puts them in tool arguments. It never asks Live to dictate those
+backend alone extracts `closingQuote` from the observed transcript (`native_v2`
+also extracts `recipientQuote`). It never asks Live to dictate those
 quotes, and an accepted `end_call` produces no spoken tool acknowledgment. A new
 substantive question or correction still receives a natural answer before closing
 again. These are prompt responsibilities, not a runtime audio-muting rule or a new
 orchestration stage.
+
+For the current profile, Live/backend resolve task meaning from the full approved
+plan and conversation. A journal row is optional and does not authorize or veto
+closing. Missing storage, caption links or a conditional-proof object cannot require
+another human confirmation. Successful hangup does not establish task achievement.
+
+The compatibility `native_v2` profile retains these completion rules:
 
 | Situation | Completion rule |
 | --- | --- |
@@ -387,7 +472,7 @@ orchestration stage.
 | Unknown condition, failed required action, uncertain commitment | Not a successful no-action branch; preserve uncertainty or inability |
 | Recipient ends the conversation | Respect the request; termination does not prove task success |
 
-The host validates quote provenance and journal state. The backend assesses the
+On that path the host validates quote provenance and journal state. The backend assesses the
 conditional meaning and other outstanding work; post-call assessment remains
 independent. A hangup reason is not the final assessment or credit decision.
 
@@ -397,7 +482,7 @@ proof of delivery. Native-v2 scheduling values are 400 ms for a farewell hint,
 6,000 ms for a quiet-episode recovery and 2,000 ms for an action-boundary recovery.
 They schedule reviews, not automatic success or permission to disconnect.
 
-The existing recovery follows the same division of responsibility. Only before a
+The existing recovery follows the same division of responsibility. In compatibility `native_v2`, only before a
 spoken farewell, when applicable answers and required action results are available,
 it may return concise verified facts without a speech script. After the observed
 farewell it calls `end_call` if the task is resolved and no substantive issue remains;
@@ -405,7 +490,9 @@ it must not return commentary merely to improve the recap or thanks. A missing
 substantive answer or required result does not authorize completion. Recovery reuses recorded action results instead of
 calling appointment tools merely to close. These instructions are behavioral goals,
 not proof that every model response complies; see the
-[local candidate results](plans/live-conversation-autonomy-2026-11-10.md).
+[historical local results](plans/live-conversation-autonomy-2026-11-10.md).
+The current profile's closing review evaluates the actual conversation without
+demanding a missing result journal, including on general calls.
 
 Review deduplication includes the recipient input revision and normalized recent
 assistant text at dispatch. A new assistant conclusion can therefore be reviewed
@@ -417,7 +504,9 @@ The continuous closing helper uses a 1,000 ms quiet interval before a mark and
 350 ms after acknowledgment to allow late activity to revoke completion, with a
 30-second failure deadline. A 90-second idle timeout and 10-minute session limit
 are failure bounds. Post-hangup trace/session drainage is bounded separately at
-15 seconds. None of these constants is a measured end-to-end latency guarantee.
+15 seconds, also bounding current-profile terminal-audit persistence. A failed audit
+write emits a content-free diagnostic; it does not delay physical closing. None of
+these constants is a measured end-to-end latency guarantee.
 
 Sources: [completion recovery](../apps/api/src/voice/live-native-completion.ts),
 [playback closing](../apps/api/src/voice/live-native-closing.ts),
@@ -425,9 +514,9 @@ Sources: [completion recovery](../apps/api/src/voice/live-native-completion.ts),
 
 ## Results, history and notifications
 
-Summary-v8 resolves the executed compilation and transcript revision, freezes the
-source context and uses original transcript evidence. Context v2 is selected for
-schema-9/schema-10 plans or an existing native appointment action. Both native plan formats,
+The summary pipeline resolves the executed compilation and transcript revision,
+freezes the source context and uses original transcript evidence. Context v2 is selected for
+schema-9/schema-10/schema-11 plans or an existing native appointment action. These native plan formats,
 including general, receive the original objective, context, facts, clarifications
 and delivery instruction. Older general plans do not automatically become context v2.
 
@@ -439,16 +528,24 @@ attempt/snapshot, recipient evidence and replacement of the old appointment wher
 required. Starting with summary v9, internal action journals neither establish nor
 invalidate conversation-based achievement. Journals remain stored for diagnostics
 and historical report compatibility but are excluded from the evaluator input.
-The server still checks approved calendar rules and preserves substantive uncertainty.
+Summary-v10 binds assessment evidence to actual source IDs and speaker attribution;
+the server supplies the source excerpt. Natural wording and equivalent numeric
+representations are not rejected merely for failing literal string matching.
+Approved calendar rules still affect task achievement. A spoken confirmed arrangement
+outside those rules can be displayed truthfully as confirmed while the task remains
+partial; it does not retroactively gain authority. A reschedule still requires the
+old appointment to have been released before it is displayed as completed.
 An explicit appointment authority and a concrete transcript-backed result produce
 the appointment card, including the notice that recipient confirmation is not an
 independent calendar check. General tasks and inactive conditional actions do not
-produce an appointment card. Live tools and closing rules retain their existing
-journal requirements; this change applies only after the call.
+produce an appointment card. Observation schema 2 is diagnostic, not a fallback
+semantic verdict when the summary is absent. Post-call evaluation does not change
+the during-call permission boundary.
 
-A native input may use one bounded grounding repair, charged as a separate physical
-request. The validator, input and shared budgets remain in force. Normal successful
-generation needs no repair request. Chunks are bounded at 28,000 characters and 250
+Summary-v10 sends the whole input first when it fits the existing 60,000-character
+and 1,000-segment caps, and has no literal-grounding repair request. Older pinned
+native summary versions retain their one bounded grounding repair. The validator,
+input and shared budgets remain in force. If chunking is needed, chunks are bounded at 28,000 characters and 250
 segments, at most eight chunks; each assembled text-processing input is limited to
 60,000 counted characters (segment/check text plus serialized context, extraction
 and native task sources). This is not the size of the entire JSON request.
@@ -457,8 +554,10 @@ extraction with `evaluationCoverage=partial`; a fresh overall assessment is unce
 An already-preserved assessment is not silently recomputed. UI, copy, PDF and emails
 show the partial-review warning.
 
-Ready historical artifacts are retained. Failed native v6/v7 artifacts can be retried
-through a new v9 artifact; queued work and old evidence remain pinned. The display
+Ready historical artifacts are retained. Failed native v6/v7/v9 artifacts can be retried
+through a new v10 artifact; queued work and old evidence remain pinned. A preserved
+assessment keeps its trusted canonical content, including historical short evidence
+quotes; retry and translation do not silently replace it. The display
 assessment revision can change without rewriting canonical billing evidence or
 charging a second credit. Cards and both notification readers use the selected
 display assessment. Calendar export uses the supported result projection, not a
@@ -553,8 +652,8 @@ Sources: [trace writer](../apps/api/src/voice/live-protocol-trace.ts),
   not inferred from shorter timers or caption timestamps.
 
 The [validation guide](native-live-validation.md) defines the software checks and
-remaining acoustic acceptance. See the [current validation record](reports/preparation-holistic-validation-2026-11-11.md)
-for completed checks, the user-reported local result and the automated acoustic-probe limit. Host-specific procedures and
+remaining telephone coverage. See the [current checkpoint](reports/live-orchestration-stable-2026-11-22.md)
+for completed checks and the limits of the accepted local call. Host-specific procedures and
 recovery evidence remain in the local runbook; the 8 November production preparation
 record is historical.
 

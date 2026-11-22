@@ -522,6 +522,14 @@ export class OpenAILiveConversation implements VoiceConversation {
       const fields: LiveErrorFields = { code: token(error.code) ?? "unknown", type: token(error.type),
         param: token(error.param), clientEventId };
       const providerEventId = typeof event.event_id === "string" ? event.event_id : randomUUID();
+      // Live can acknowledge session.start before rejecting its Responses
+      // configuration. That rejection leaves every backend tool unavailable.
+      if (fields.code === "responses_validation_failed") {
+        this.#recordLiveError(fields, command?.phase ?? this.#commandPhase(), command?.type ?? null,
+          "fatal", command?.retries ?? 0, providerEventId);
+        this.#fail("LIVE_COMMAND_REJECTED");
+        return;
+      }
       if (command) { this.#handleCommandFailure(command, fields, providerEventId); return; }
       const recent = clientEventId ? this.#recentCommands.get(clientEventId) : undefined;
       if (recent) {
@@ -770,7 +778,7 @@ export class OpenAILiveConversation implements VoiceConversation {
       this.options.service.publishTranscriptDelta(this.context.brief.id, key, role, text, this.context.brief.locale, nativeTiming);
       this.#write(() => this.options.service.addNativeLiveTranscript(this.context.brief.id, role, text, key, nativeTiming));
     };
-    if (!drainOnly && !historicalOutput && this.lifecycle && !this.lifecycle.transcript(role, text, event.start_ms, event.end_ms, persist)) return;
+    if (!drainOnly && !historicalOutput && this.lifecycle && !this.lifecycle.transcript(role, text, event.start_ms, event.end_ms, persist, this.#epoch)) return;
     if (this.lifecycle && !this.#recordingAdmitted) return;
     if(this.nativeSession?.version===2&&!drainOnly){
       this.#nativeTranscript.push({epoch:this.#epoch,role,text,startMs:event.start_ms,endMs:event.end_ms});this.#nativeTranscriptBytes+=Buffer.byteLength(text);
@@ -1039,7 +1047,12 @@ export class OpenAILiveConversation implements VoiceConversation {
           }
           const result = cached.signature === signature ? await cached.result : { ok: false, reason: "tool_call_id_collision" };
           if (!result.ok) run.rejected = true;
-          else if (!replayed) { this.#progressRevision++; this.lifecycle?.backendProgress?.(); }
+          else if (!replayed) {
+            // An internal observation must not revoke a concurrent natural
+            // closing. Recipient input and new permissions still fence effects.
+            if (!(this.nativeSession?.orchestration === "live_owned" && call.name === "record_appointment_result")) this.#progressRevision++;
+            this.lifecycle?.backendProgress?.();
+          }
           if (this.#closing) return;
           if (result.ok && (call.name === "end_call" || result.state === "closing_authorized")) run.closingEpoch = this.#epoch;
           if (!run.consent && result.ok && call.name === "confirm_appointment") {
@@ -1144,7 +1157,13 @@ export class OpenAILiveConversation implements VoiceConversation {
     // Wait for silence so a real transcript can advance the epoch; pure noise then
     // leaves the already-completed backend work current.
     if (this.#activity.speaking) await this.#waitForActivityBoundary();
-    const current = () => single && !this.#closing && epoch === this.#epoch && backendRevision === this.#backendRevision && progressRevision === this.#progressRevision;
+    // Recording an observation is not permission to make a commitment. The
+    // journal checks its explicitly considered input horizon and candidate
+    // revision; a later acknowledgment alone must not discard an earlier result.
+    // Prepare/end_call retain the exact conversation-generation guard.
+    const observation = this.nativeSession?.orchestration === "live_owned" && call.name === "record_appointment_result";
+    const current = () => single && !this.#closing && (observation || epoch === this.#epoch) &&
+      backendRevision === this.#backendRevision && progressRevision === this.#progressRevision;
     const authorized = this.#backendEnabled ? call.name !== "report_consent" : this.#consentBackend && call.name === "report_consent";
     if(this.nativeSession?.version===2 && authorized && single && !this.#closing && (!current() || this.#activity.speaking))
       return {ok:false,reason:"stale_request",actionExecuted:false,instruction:"Newer conversation fragments arrived while this request was being evaluated. This is NOT an authority denial or a failed booking. Read the newer observations supplied before continuation and re-evaluate the same action against existing journal state. Retry when appropriate; do not ask for already supplied information or announce that the booking is impossible merely because this evaluation became stale."};
@@ -1154,7 +1173,14 @@ export class OpenAILiveConversation implements VoiceConversation {
       const ownsBusy = !this.#toolBusy;
       if (ownsBusy) this.#toolBusy = true;
       try {
-        const result = await this.lifecycle.tool(call, current);
+        let executableCall = call;
+        if (observation) {
+          // The backend cannot certify its own freshness. Bind its observation
+          // to the input generation actually captured for this response.
+          try { executableCall = { ...call, arguments: JSON.stringify({ ...object(JSON.parse(call.arguments)), observedThroughEpoch: epoch }) }; }
+          catch { /* The lifecycle returns invalid_arguments for malformed JSON. */ }
+        }
+        const result = await this.lifecycle.tool(executableCall, current);
         if (["end_call", "request_appointment", "confirm_appointment", "report_task_state", "prepare_appointment", "record_appointment_result"].includes(call.name)) {
           const fingerprint = createHash("sha256").update(this.context.attemptId + ":" + call.call_id).digest("hex");
           const detail=object(result.validation);

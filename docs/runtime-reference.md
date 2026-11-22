@@ -1,6 +1,6 @@
 # Runtime and API reference
 
-Updated 2026-11-13 for stable preparation, display translation and conversation-based assessment, schema `0001`–`0116`.
+Updated 2026-11-22 for the accepted Live-owned runtime and summary-v10, schema `0001`–`0116`.
 Current domain behavior is documented in [the engineer guide](engineer-guide.md).
 The route inventory below links to source registration modules. Configuration values describe
 the repository defaults, not provider availability, supported pricing or a deployed
@@ -21,9 +21,11 @@ environment. Exact locked package versions are in [pnpm-lock.yaml](../pnpm-lock.
 
 ## Voice runtime selection
 
-The recommended profile is `CALL_RUNTIME_PROFILE=native_v2`, as selected by
-`.env.example`. It binds the Native v2 voice mode, compiler 17 policy and enabled
-hangup. Use [runtime profiles](runtime-profiles.md) for the audited application command,
+The accepted stable profile is `CALL_RUNTIME_PROFILE=native_v2_autonomy`, with
+runtime identity `live-owned-2026-11-22.2`. It binds Native v2, compiler 17 policy
+`preparation-live-autonomous-2026-11-22` and enabled hangup. The previous
+`native_v2` profile remains available for rollback on a compatible build.
+Use [runtime profiles](runtime-profiles.md) for the audited application command,
 read-only check and startup diagnostics. Without a profile, the default is managed
 `unified_live` with experiment `off`; low-level Native v2 requires
 `VOICE_RUNTIME_DRIVER=live`, fallback disabled, `VOICE_RUNTIME_LIVE_EXPERIMENT=native_v2`,
@@ -31,9 +33,10 @@ and `REALTIME_AGENT_HANGUP_ENABLED=true`. Production is supported; the obsolete
 `VOICE_RUNTIME_NATIVE_V2_LOCAL` flag is ignored.
 See the maintained [native specification](native-live-runtime.md) for complete
 startup context, prompt responsibilities, action profiles, declared recording,
-privacy, closing and summary-v9 behavior.
+privacy, closing and summary-v10 behavior. Profile acceptance does not establish
+which build or saved policy is currently deployed.
 
-The holistic preparation path uses compiler 17 / schema 11 / approval 10 and requires
+The selected preparation path uses compiler 17 / schema 11 / approval 10 and requires
 migration 0116 for independent encrypted validation diagnostics. A named
 profile declares the policy; its configuration command saves it and startup validates
 it. Low-level voice flags and model changes alone do not update the policy.
@@ -154,19 +157,24 @@ See [registration/call behavior and tests](archive/registration-and-call-improve
 
 Migrations 0073/0074 add stop events and final assessments. List/snapshot/Inspector responses share the `lifecycle` projection, including `assessment_pending` and `assessment_unavailable`. Operations exposes independent `lifecycle.goals` and `userGoalFeedback` counts. Those two migrations introduce no production environment variable; migration 0075 and opt-out require the additional settings below. Apply migrations before restarting all API/worker processes; do not leave an old worker using immediate refunds. History lives at `/[locale]/app/history`. [Final assessment semantics and verification](archive/post-call-assessment-diagnosis-2026-09-15.md).
 
-`summary-v9` creates grounded summary/findings and assessment from the executed
-source context and original transcript. Internal action journals neither prove nor
-invalidate conversation-based achievement. A server-derived appointment card keeps
-the explicit approved authority and recipient-confirmation disclaimer. Contexts v2/v3
-use `native-summary-v3` for schema-9/10/11 general and appointment profiles, or a native action. Older contexts keep
-their compatible format; legacy reports remain readable. Normal short successful
-inputs need one request; eligible native inputs allow one targeted grounding repair,
-separately accounted under the shared request budget. Long-call consolidation can
-return explicit partial coverage. See [result semantics and limits](native-live-runtime.md#results-history-and-notifications).
+`summary-v10` assesses the executed task and original transcript with model-owned
+meaning. The application checks schema, source IDs/roles, identity and calendar
+bounds, and derives the displayed assessment quote from its referenced recipient
+segment. Numeric formatting and literal prose matching do not gate publication;
+there is no grounding-repair request. Internal journals do not establish the outcome.
+The appointment card follows the selected spoken result; an agreed slot outside
+approved dates remains visible as agreed while calendar eligibility and goal
+assessment show the violation. Contexts v2/v3 retain `native-summary-v3` extraction.
+A complete input fitting the existing 60k-character/1000-segment limits uses one
+request. Oversized input retains the bounded chunk path and explicit partial
+coverage without inferring contradictions from differing wording or promoting
+incomplete evaluation to success. Queued and ready v9 artifacts retain their
+historical policy; retrying a failed v9 creates a separate v10 artifact with the
+same transcript revision. See [result semantics and limits](native-live-runtime.md#results-history-and-notifications).
 New display reviews use `review-translation-v1:text-processing-v2:...`; this is a
 code-selected artifact identity, not a separate database-policy switch. The
-[activation list](plans/production-activation-stable-2026-11-13.md) records all new
-versions and preserved contracts.
+[activation list](plans/production-activation-stable-2026-11-22.md) records the
+accepted runtime, required saved policy and preserved historical contracts.
 
 Display reassessment does not rewrite canonical billing evidence. The five-minute
 reservation deadline starts when termination is first processed and survives
@@ -297,13 +305,13 @@ parity. See deployment preflight and the chosen first-release target (local oper
 | `TEXT_ARTIFACT_GENERATION_ENABLED` | Explicit `true`/`false`; absent means enabled for mock and disabled for OpenAI. Disabling generation preserves reads of retained artifacts |
 | `TEXT_ARTIFACT_DIRECTIONS` | Comma-separated `kind:source:target`, e.g. `plan_review:de:ru,transcript_translation:*:ru,call_summary:*:ru`. Real provider has no enabled directions when empty. Final transcripts can contain mixed/unknown languages, so transcript translation and summary use source `*`; do not infer it from the call locale |
 | `API_RATE_LIMIT_TEXT_ARTIFACTS_PER_HOUR` | `30` owner/IP generation/retry requests per hour |
-| `CALL_RUNTIME_PROFILE` | Example `native_v2`; accepts `native_v2` or `managed`. Binds voice, hangup and required preparation policy. Unset preserves low-level compatibility. Conflicting overrides fail; all processes must match. |
+| `CALL_RUNTIME_PROFILE` | Accepted stable selection `native_v2_autonomy`; also accepts `native_v2` and `managed`. Binds voice, hangup and required preparation policy. Unset preserves low-level compatibility. Conflicting overrides fail; all processes must match. |
 | `VOICE_RUNTIME_DRIVER` | Without a profile: `live`; accepts `realtime` or `live`. Named profiles require Live. Invalid/conflicting values fail startup; restart required. |
 | `VOICE_RUNTIME_LIVE_FALLBACK` | `false`; one Live voice session with no Realtime sockets. Explicit `true` retains the legacy hybrid pilot and startup fallback |
 | `VOICE_RUNTIME_LIVE_EXPERIMENT` | `off`; accepts `native_v1` or `native_v2`. Native v1 may choose managed control for ineligible tasks; native v2 supports production with Live, fallback disabled and agent hangup enabled. |
 | `VOICE_RUNTIME_NATIVE_V2_LOCAL` | Obsolete and ignored; retained configurations do not affect selection. |
 | `OPENAI_LIVE_MODEL` | `gpt-live-1`; Live speech/listening. Opening, consent and closing ownership depend on the selected runtime; native v2 owns the notice and brief closing. |
-| `OPENAI_LIVE_DELEGATION_MODEL` | `gpt-6-luna`; Responses task delegation (and consent in managed mode), `parallel_tool_calls=false`. Application checks own authority and action journals. |
+| `OPENAI_LIVE_DELEGATION_MODEL` | `gpt-6-luna`; Responses task delegation (and consent in managed mode), `parallel_tool_calls=false`. In the selected profile, Live owns conversational meaning; application tools check mechanical limits, identity and privacy and retain observations asynchronously. |
 | `OPENAI_SPEECH_MODEL` | `gpt-4o-mini-tts`; renderer retained for managed disclosure/recovery/requests/closing and failure paths. Buffered 24 kHz PCM is converted to PCMU and cached per call. Native-v2 ordinary speech, notice and closing use Live. |
 | `OPENAI_LIVE_MALE_VOICE`, `OPENAI_LIVE_FEMALE_VOICE` | Fixed `cedar`, `marin`; optional legacy settings must match. Approved snapshots freeze the concrete voice ID. |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1` |

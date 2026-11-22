@@ -60,6 +60,7 @@ export class NativeAppointmentCall {
   async restore(){
     this.#action=await this.ports.store.readAction(this.ports.attemptId);
     if(this.#action&&(this.#action.callBriefId!==this.ports.callId||this.#action.callAttemptId!==this.ports.attemptId||this.#action.snapshotHash!==this.ports.snapshotHash))throw Error("LIVE_ACTION_BINDING_INVALID");
+    if(this.#action&&this.#action.schemaVersion!==1)throw Error("LIVE_ACTION_RUNTIME_MISMATCH");
     if(this.#action && ["authorized","delivered"].includes(this.#action.state))await this.#save({...this.#action,state:"uncertain",delivery:{...this.#action.delivery,status:"interrupted"}});
   }
   #serialized<T>(work:()=>Promise<T>):Promise<T>{const next=this.#queue.then(work);this.#queue=next.catch(()=>{});return next;}

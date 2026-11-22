@@ -77,7 +77,7 @@ function coverageNote(input: DerivedTranscriptExport) {
   return input.summary?.evaluationCoverage?.status === "partial" ? summaryCoverageMessages[input.uiLocale] : "";
 }
 function appointmentNote(input: DerivedTranscriptExport) {
-  if (input.summary?.calendar || (input.summary && input.summaryGeneratorVersion?.startsWith("summary-v9:"))) return "";
+  if (input.summary?.calendar || (input.summary && /^summary-v(?:9|10):/.test(input.summaryGeneratorVersion??""))) return "";
   const state = appointmentResultState(input.appointmentAction, input.revision);
   return state ? appointmentResultMessages[input.uiLocale][state] : "";
 }

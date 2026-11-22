@@ -11,6 +11,14 @@ If the task is resolved or its inability honestly explained, goodbye has been sp
 Only BEFORE any spoken farewell, if all applicable answers and required action results are available, return the concise verified outcome and that no task question remains. Live chooses its conclusion; provide no script, tool acknowledgment or command to repeat speech. Do not call end_call before the spoken farewell.
 If a substantive answer or required result is still missing, return no tool call or message; do not mistake a pause or partial answer for completion. If an unsupported success claim misleads the recipient, return only the material discrepancy for correction before closing. A finished conversation with an honestly stated unconfirmed action may use cannot_proceed; objective_resolved still requires confirmed journal state or the existing validated no-action branch. Do not reopen finished task work or fabricate success. Refusal of conversation/recording/transcription retains priority stop_and_discard.`;
 
+// Preserve the established closing behavior; only the candidate's journal
+// prerequisite changes. An observation save is not a missing human answer.
+export const LIVE_OWNED_CLOSING_REVIEW = NATIVE_CLOSING_REVIEW
+  .replace("current action state", "current conversation observations")
+  .replace("Reuse recorded results", "Reuse observed results")
+  .replace("closingQuote and the latest recipientQuote", "closingQuote based on the latest conversation")
+  .replace("objective_resolved still requires confirmed journal state or the existing validated no-action branch", "objective_resolved reflects the approved task's observed outcome, including an applicable no-action branch; it does not require an appointment journal entry or a completed internal save");
+
 export const NATIVE_INTERRUPTED_CLOSING_REVIEW = `A previously accepted end_call was suspended by new recipient transcript fragments. Its old playback marks cannot disconnect. Interpret the complete latest conversation, not a fragment as a whole request. The previous observed farewell remains usable.
 If the latest input is only reciprocal closing, background noise or an abandoned fragment with no substantive question/correction, call end_call again using the observed farewell and latest recipient evidence; return no spoken acknowledgment. Do not request another farewell.
 If a substantive question/correction remains, return only its relevant answer, discrepancy or the unresolved point for Live to clarify naturally. Do not return an empty response for an unresolved interruption after an accepted closing. If the new question was already answered, finish from the latest conversation without repeating the answer. Never ignore a real stop/refusal, a short correction or an unfinished question still being spoken. Never use elapsed silence alone as permission to disconnect. Existing action authority, confirmation and evidence checks still apply.`;

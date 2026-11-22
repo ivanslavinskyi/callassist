@@ -6,36 +6,32 @@ receive a saved transcript with optional translation, summary and recording tran
 After a qualifying conversation, the verified owner also receives a branded result
 email with the saved AI assessment, full original transcript and authenticated call link.
 
-The environment example selects the stable `CALL_RUNTIME_PROFILE=native_v2`.
-Existing configurations without a profile retain managed GPT-Live (`live-managed-v9`)
-as their default, with application-owned consent, recording and closing playback. Native v2
-lets Live conduct the opening, conversation and brief closing, with full approved
-task context available at startup. Responses delegation handles reasoning; the
-application validates action authority, evidence, privacy and hangup. Native v2
-supports general tasks and approved booking, confirmation, rescheduling and
-cancellation. Native v2 was accepted as stable after local telephone testing on
-8 November 2026. The 9 November task-boundary release adds source-grounded plan
-constraints and silent closing delegation without extra Live orchestration. See
-the [release record](docs/reports/native-task-boundary-2026-11-09.md) for verification
-and the owner-reported production rollout; future deployments remain explicit operations.
-Realtime and legacy hybrid remain
-explicit compatibility paths. Repository checks do not establish the deployed version.
-See the [native runtime specification](docs/native-live-runtime.md).
-Use [runtime profiles](docs/runtime-profiles.md) to align voice and preparation without manual SQL.
+The current accepted stable checkpoint is `stable-2026-11-22`, using
+`CALL_RUNTIME_PROFILE=native_v2_autonomy` and `live-owned-2026-11-22.2`. The environment
+example selects this profile for new setups; existing environments are not changed.
+Live owns conversation meaning, conditions and completion, with the full approved
+localized task context available from startup. Ordinary speech instructions, voice,
+interruption handling and playback-aware closing are preserved.
 
-The current stable checkpoint is `stable-2026-11-13`. It simplifies preparation
-validation and display translation, and assesses spoken agreements independently
-of internal registration in `summary-v9`. The appointment result card is retained.
-The voice runtime stays `live-plan-only-2026-11-12.2`, including the accepted
-Shprohli pronunciation, German greeting and transcript spelling. See the
-[stable checkpoint record](docs/reports/preparation-results-stable-2026-11-13.md)
-and [production activation list](docs/plans/production-activation-stable-2026-11-13.md).
+Preparation uses one structured generation without a mandatory semantic auditor.
+The application retains identity, source binding and explicit mechanical limits.
+Internal observation writes do not delay closing or require another human
+confirmation. `summary-v10` assesses the original conversation without literal
+number/quotation formatting gates, retaining the appointment result card.
+Compiler 17 / plan schema 11 / approval 10 and the SQL catalog through 0116 remain.
 
-It retains the 11 November compiler 17 / schema 11 update: one holistic review in the existing audit stage,
-encrypted preparation diagnostics, canonical call-language context and appointment
-tools bound to approved authority. The user accepted the local correction. See the
-[validation and acceptance record](docs/reports/preparation-holistic-validation-2026-11-11.md);
-production activation remains separate.
+The owner accepted the implementation after a successful local telephone test on
+22 November. See the [stable checkpoint record](docs/reports/live-orchestration-stable-2026-11-22.md)
+for verification and its limits. The annotated tag is published only after CI
+succeeds for its exact commit. The [production activation list](docs/plans/production-activation-stable-2026-11-22.md)
+is a separate, explicit rollout operation; a merge or green CI does not deploy it.
+
+The older `native_v2` profile remains available on the same build. Configurations
+without a profile retain their existing low-level selection, defaulting to managed
+GPT-Live (`live-managed-v9`); Realtime and legacy hybrid are compatibility paths.
+Profile selection is not a binary downgrade: new-policy jobs and v10 results need
+compatible readers. See the [native runtime specification](docs/native-live-runtime.md)
+and [runtime profiles](docs/runtime-profiles.md) for configuration and rollback.
 
 ## Develop
 
@@ -75,8 +71,8 @@ Do not point tests at a working or production database. Build with corepack pnpm
 - Native startup preserves relevant information from the objective, context, facts
   and clarification answers; original sources remain inspectable during review.
 - Task restrictions are grounded in user sources. Optional sections can be empty;
-  internal model rules stay outside the plan. The existing combined audit checks
-  roles, meaning, omitted restrictions and conditional branches.
+  internal model rules stay outside the plan. The current preparation generator
+  owns task interpretation; historical policies retain their pinned audit behavior.
 - New calls default to 30-day audio retention with no form selector. Historical
   retention choices remain valid, and users can delete recordings earlier.
 - Superadmin-managed test scenarios insert editable task text above the objective
@@ -92,8 +88,9 @@ Do not point tests at a working or production database. Build with corepack pnpm
 - Managed recording after affirmative consent; native v2 recording from
   connection with a declarative notice and durable deletion on refusal. Live
   transcripts are primary; recording ASR requires an explicit request.
-- Summary-v8 uses original task context and grounded evidence, with explicit partial
-  coverage. Historical reports and canonical credit evidence remain preserved.
+- Summary-v10 uses the whole original conversation when it fits existing transport
+  limits, with explicit partial coverage otherwise. Source references and calendar
+  bounds are checked; historical reports and canonical credit evidence are preserved.
 - Transcript PDFs show a separate first-page AI assessment from saved evidence,
   including distinct pending/unavailable states and partial-analysis warnings.
 - Transactional credit reserve/charge/refund and versioned beta allowances by

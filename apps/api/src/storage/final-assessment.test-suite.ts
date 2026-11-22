@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { DurableJobWorker } from "../jobs/durable-job-worker";
-import { normalizeCreateCallBriefInput, type CallAssessmentDecision, type CallSummaryPayload } from "@callassist/contracts";
+import { normalizeCreateCallBriefInput, type CallAssessmentDecision, type CallSummaryPayload, type TerminalDecision } from "@callassist/contracts";
 import { DeterministicBriefCompiler } from "../brief-compiler/brief-compiler";
 import { originalPlanReview } from "../test-helpers/original-plan-review";
 import type { CallRepository } from "./call-repository";
@@ -31,7 +31,7 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     await r.addTranscript(brief.id,"recipient","I speak","en-GB");
     return {r,owner,brief,attempt,c,recording,reopen};
   }
-  async function final(f:Awaited<ReturnType<typeof fixture>>, category:CallAssessmentDecision["conversation"]["category"]="task_answer") {
+  async function final(f:Awaited<ReturnType<typeof fixture>>, category:CallAssessmentDecision["conversation"]["category"]="task_answer", generatorVersion="summary-v3:test:openai:fixture") {
     const {r,brief,recording,c}=f;
     await r.applyRecordingStatus({callBriefId:brief.id,recordingId:recording!.id,providerCallId:`CA-${f.attempt.id}`,providerRecordingId:`RE-${recording!.id}`,
       providerStatus:"completed",durationSeconds:35,channels:2});
@@ -46,13 +46,18 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     const decision:CallAssessmentDecision={conversation:{status:"confirmed",category,questionSegmentId:revision.segments[0]!.id,
       answerSegmentId:revision.segments[1]!.id,answerQuote:answer},goal:{status:goal,sourceSegmentIds:[revision.segments[1]!.id]},
       criteria:c.compiledBrief!.successCriteria.map((_,i)=>({id:`criterion.${i}`,status:goal,sourceSegmentIds:[revision.segments[1]!.id]}))};
-    const payload:CallSummaryPayload={schemaVersion:2,overview:[],findings:[],nextSteps:[],unresolved:[],assessment:decision};
+    let payload:CallSummaryPayload={schemaVersion:2,overview:[],findings:[],nextSteps:[],unresolved:[],assessment:decision};
     const artifact=await r.enqueueTextArtifact({callId:brief.id,kind:"call_summary",compilationId:f.attempt.compilationId!,transcriptRevisionId:revision.id,
-      sourceHash:revision.sourceHash,targetLanguage:f.attempt.contentLanguage??"en",generatorVersion:"summary-v3:test:openai:fixture"});
+      sourceHash:revision.sourceHash,targetLanguage:f.attempt.contentLanguage??"en",generatorVersion});
     const job=(await r.claimDueDurableJob({types:["text_artifact_generation"],workerId:randomUUID(),now:new Date().toISOString(),leaseExpiresAt:new Date(Date.now()+60000).toISOString()}))!;
     expect(job.textArtifactId).toBe(artifact.id);
     const lease={jobId:job.id,workerId:job.leaseOwner!,checkedAt:new Date().toISOString(),generation:job.generation,attemptNumber:job.attemptCount};
     await r.claimTextArtifact(artifact.id,lease);
+    if (/^summary-v(?:9|10):/.test(generatorVersion)) {
+      const context=await buildSummarySourceContext(r,artifact);
+      await r.freezeTextArtifactContext(artifact.id,context,lease);
+      payload=composeCalendarSummary({...payload,schemaVersion:3,appointmentExtraction:{candidates:[],conditions:[]},unresolvedDetails:[]},context,artifact.targetLanguage,generatorVersion);
+    }
     return {artifact,revision,decision,payload,lease};
   }
   it("processes a declared native recording without fabricating an affirmative consent receipt",async()=>{
@@ -63,6 +68,21 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     const v=await final(f);await f.r.completeTextArtifact(v.artifact.id,v.payload,v.lease);
     expect((await f.r.get(f.brief.id))?.brief.lifecycle).toMatchObject({result:"conversation_completed",assessment:{status:"ready"}});
     expect((await f.r.listCallTelemetryEvents(f.brief.id)).some(e=>e.payload.name==="consent.granted")).toBe(false);
+  });
+  it("retains delayed terminal audit after completion without changing lifecycle or ledger and keeps privacy fences",async()=>{
+    const f=await fixture("declarative_local");await f.r.updateStatus(f.brief.id,"completed");
+    const decision:TerminalDecision={version:3,callBriefId:f.brief.id,callAttemptId:f.attempt.id,snapshotHash:f.attempt.compilationSnapshotHash!,
+      revision:1,reason:"objective_resolved",evidence:["fragment-1"],observations:[{id:"fragment-1",text:"Yes."}],actionState:null,locale:"en-GB"};
+    const before=await f.r.get(f.brief.id),credits=await f.r.getCreditUsage(f.owner);
+    expect((await f.r.getLatestAttempt(f.brief.id))?.endedAt).not.toBeNull();
+    await f.r.recordTerminalDecision(decision);await f.r.recordTerminalDecision(decision);
+    expect((await f.r.exportCallTextData(f.brief.id)).terminalDecisions).toEqual([decision]);
+    expect(await f.r.get(f.brief.id)).toEqual(before);expect(await f.r.getCreditUsage(f.owner)).toEqual(credits);
+    await expect(f.r.recordTerminalDecision({...decision,snapshotHash:"f".repeat(64)})).rejects.toMatchObject({code:"TEXT_ARTIFACT_STALE"});
+    await expect(f.r.recordTerminalDecision({...decision,callAttemptId:randomUUID()})).rejects.toMatchObject({code:"TEXT_ARTIFACT_STALE"});
+    await f.r.nativeLive.discard(f.attempt.id,"conversation_refused");
+    await expect(f.r.recordTerminalDecision({...decision,revision:2})).rejects.toThrow();
+    expect((await f.r.exportCallTextData(f.brief.id)).terminalDecisions).toEqual([]);
   });
   it.each(["task_answer","cannot_answer","referral"] as const)("settles %s from final evidence exactly once, independently of goal success",async category=>{
     const f=await fixture();
@@ -84,7 +104,7 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     expect(facts.lifecycle?.goals?.[category==="task_answer"?"achieved":"notAchieved"]).toBe(1);
     expect(facts.userGoalFeedback).toEqual({yes:0,partly:0,no:0,notProvided:1});
   });
-  it.each(["summary-v4", "summary-v5", "summary-v6", "summary-v7", "summary-v8", "summary-v9"])("freezes a %s context and publishes an immutable assessment revision without rebilling", async version => {
+  it.each(["summary-v4", "summary-v5", "summary-v6", "summary-v7", "summary-v8", "summary-v9", "summary-v10"])("freezes a %s context and publishes an immutable assessment revision without rebilling", async version => {
     const f = await fixture(); await f.r.updateStatus(f.brief.id,"completed");
     const old = await final(f); await f.r.completeTextArtifact(old.artifact.id,old.payload,old.lease);
     await f.r.completeDurableJob(old.lease.jobId,old.lease.workerId,new Date().toISOString());
@@ -140,6 +160,24 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     }
     expect((await f.r.getCreditUsage(f.owner)).transactions.filter(t=>t.type==="call_charge")).toHaveLength(0);
     expect((await f.r.getTextArtifact(f.brief.id,v.artifact.id))?.status).toBe("processing");
+  });
+  it.each(["summary-v9","summary-v10"])("preserves source binding and canonical quotes when publishing %s",async version=>{
+    const f=await fixture();await f.r.updateStatus(f.brief.id,"completed");
+    const v=await final(f,"task_answer",`${version}:grounded-v3:openai:fixture`);
+    for(const answerSegmentId of ["foreign-segment",v.revision.segments[0]!.id]) {
+      const bad={...v.payload,assessment:{...v.decision,conversation:{...v.decision.conversation,answerSegmentId}}};
+      await expect(f.r.completeTextArtifact(v.artifact.id,bad,v.lease)).rejects.toMatchObject({code:"TEXT_ARTIFACT_INVALID"});
+    }
+    v.payload.assessment!.conversation.answerQuote="The recipient would like pizza.";
+    if(version==="summary-v9") {
+      await expect(f.r.completeTextArtifact(v.artifact.id,v.payload,v.lease)).rejects.toMatchObject({code:"TEXT_ARTIFACT_INVALID"});
+      expect((await f.r.getCreditUsage(f.owner)).transactions.filter(t=>t.type==="call_charge")).toHaveLength(0);
+    } else {
+      await f.r.completeTextArtifact(v.artifact.id,v.payload,v.lease);
+      await f.r.completeTextArtifact(v.artifact.id,v.payload,v.lease);
+      expect((await f.r.getCallAssessment(f.brief.id,f.attempt.id))?.decision?.conversation.answerQuote).toBe(v.revision.segments[1]!.text);
+      expect((await f.r.getCreditUsage(f.owner)).transactions.filter(t=>t.type==="call_charge")).toHaveLength(1);
+    }
   });
   it("waits for terminal status even when the summary arrives first",async()=>{
     const f=await fixture(),v=await final(f);

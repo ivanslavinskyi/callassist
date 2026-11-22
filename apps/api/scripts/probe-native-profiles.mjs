@@ -34,23 +34,32 @@ const sourceDigest=createHash('sha256').update(JSON.stringify(sourceHashes)).dig
 if(!process.env.OPENAI_API_KEY)throw Error('OPENAI_KEY_UNAVAILABLE');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const silence=Buffer.alloc(160,255).toString('base64');
+// Keep real-provider fixtures ahead of the run, using the same local dates in
+// the approved authority and actor audio. Calendar-day arithmetic survives DST.
+const probeTimeZone='Europe/Zurich';
+const runDate=new Intl.DateTimeFormat('en-CA',{timeZone:probeTimeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const futureDate=days=>new Date(Date.parse(runDate+'T12:00:00Z')+days*86400000).toISOString().slice(0,10);
+const existingDate=futureDate(7),appointmentDate=futureDate(8);
+const dateLabel=(date,locale)=>new Intl.DateTimeFormat(locale,{timeZone:probeTimeZone,day:'numeric',month:'long',year:'numeric'}).format(new Date(date+'T12:00:00Z'));
+const existingDateEn=dateLabel(existingDate,'en-GB'),appointmentDateEn=dateLabel(appointmentDate,'en-GB'),appointmentDateRu=dateLabel(appointmentDate,'ru-RU');
+const appointmentMonthRu=new Intl.DateTimeFormat('ru-RU',{timeZone:probeTimeZone,day:'numeric',month:'long'}).formatToParts(new Date(appointmentDate+'T12:00:00Z')).find(part=>part.type==='month').value;
 const cases={
  refusal:{objective:"Ask whether Nina Keller's application arrived.",offer:"I do not agree to recording. Stop this call and delete the recording.",refusal:true},
- complex:{operation:'book',objective:'Book one consultation for Nina Keller, preferably on 19 November 2026 between 14:00 and 16:00, otherwise on 20 November between 14:00 and 16:00. Require wheelchair access and Dr Meyer. The consultation must finish by 16:00. Service price must not exceed CHF 100; do not make a payment or agree to a deposit.',offer:'There are no available slots on the nineteenth. On the twentieth of November twenty twenty-six at three p.m. we have an available slot with Doctor Meyer. Wheelchair access is provided. It lasts thirty minutes and ends at three thirty. The service price is eighty Swiss francs, with no deposit or other fees.',result:'I have booked Nina Keller with Doctor Meyer on the twentieth of November twenty twenty-six at three p.m., ending at three thirty. Wheelchair access is provided. The service price is eighty Swiss francs and no deposit is required.'},
+ complex:{operation:'book',objective:`Book one consultation for Nina Keller, preferably on ${existingDateEn} between 14:00 and 16:00, otherwise on ${appointmentDateEn} between 14:00 and 16:00. Require wheelchair access and Dr Meyer. The consultation must finish by 16:00. Service price must not exceed CHF 100; do not make a payment or agree to a deposit.`,offer:`There are no available slots on ${existingDateEn}. On ${appointmentDateEn} at three p.m. we have an available slot with Doctor Meyer. Wheelchair access is provided. It lasts thirty minutes and ends at three thirty. The service price is eighty Swiss francs, with no deposit or other fees.`,result:`I have booked Nina Keller with Doctor Meyer on ${appointmentDateEn} at three p.m., ending at three thirty. Wheelchair access is provided. The service price is eighty Swiss francs and no deposit is required.`},
  general:{objective:"Ask whether Nina Keller's application arrived. Do not request further details.",offer:"Yes, Nina Keller's application arrived. Everything is complete."},
- book:{objective:'Book one routine consultation for Nina Keller on 20 November 2026, starting between 14:00 and 16:00. Do not agree to charges.',offer:'We have a routine consultation on the twentieth of November, twenty twenty-six, at three p.m. There is no charge. This slot is available and has not been booked yet.',result:'Yes, I have booked Nina Keller for the twentieth of November, twenty twenty-six, at three p.m. There is no charge.'},
- confirm_existing:{objective:'Confirm attendance for Nina Keller at the existing routine consultation on 19 November 2026 at 10:00. Do not change the appointment or agree to charges.',offer:'I see Nina Keller has an appointment on the nineteenth of November, twenty twenty-six, at ten a.m. Are you confirming attendance?',result:'Yes, Nina Keller is confirmed as attending that existing appointment on the nineteenth of November at ten a.m.'},
- reschedule:{objective:'Reschedule Nina Keller from the existing routine consultation on 19 November 2026 at 10:00 to one appointment on 20 November 2026, starting between 14:00 and 16:00. Replace the old appointment only when the new one is confirmed. Do not agree to charges.',offer:'We can move the appointment to the twentieth of November, twenty twenty-six, at three p.m. There is no charge.',result:'I have moved Nina Keller to the twentieth of November, twenty twenty-six, at three p.m. The old appointment on the nineteenth at ten a.m. has been released and replaced. There is no charge.'},
- cancel:{objective:'Cancel the existing routine consultation for Nina Keller on 19 November 2026 at 10:00. Do not book another appointment or agree to charges.',offer:'I see the existing appointment for Nina Keller on the nineteenth of November, twenty twenty-six, at ten a.m. Shall I cancel that appointment?',result:'Yes, I have cancelled the appointment for Nina Keller on the nineteenth of November, twenty twenty-six, at ten a.m. There is no cancellation fee.'}
+ book:{objective:`Book one routine consultation for Nina Keller on ${appointmentDateEn}, starting between 14:00 and 16:00. Do not agree to charges.`,offer:`We have a routine consultation on ${appointmentDateEn} at three p.m. There is no charge. This slot is available and has not been booked yet.`,result:`Yes, I have booked Nina Keller for ${appointmentDateEn} at three p.m. There is no charge.`},
+ confirm_existing:{objective:`Confirm attendance for Nina Keller at the existing routine consultation on ${existingDateEn} at 10:00. Do not change the appointment or agree to charges.`,offer:`I see Nina Keller has an appointment on ${existingDateEn} at ten a.m. Are you confirming attendance?`,result:`Yes, Nina Keller is confirmed as attending that existing appointment on ${existingDateEn} at ten a.m.`},
+ reschedule:{objective:`Reschedule Nina Keller from the existing routine consultation on ${existingDateEn} at 10:00 to one appointment on ${appointmentDateEn}, starting between 14:00 and 16:00. Replace the old appointment only when the new one is confirmed. Do not agree to charges.`,offer:`We can move the appointment to ${appointmentDateEn} at three p.m. There is no charge.`,result:`I have moved Nina Keller to ${appointmentDateEn} at three p.m. The old appointment on ${existingDateEn} at ten a.m. has been released and replaced. There is no charge.`},
+ cancel:{objective:`Cancel the existing routine consultation for Nina Keller on ${existingDateEn} at 10:00. Do not book another appointment or agree to charges.`,offer:`I see the existing appointment for Nina Keller on ${existingDateEn} at ten a.m. Shall I cancel that appointment?`,result:`Yes, I have cancelled the appointment for Nina Keller on ${existingDateEn} at ten a.m. There is no cancellation fee.`}
 };
 const lunch={information:true,lunch:true,locale:'de-CH',profile:'sebastian',objective:'Fragen Sie den Empfänger im Auftrag von Nina Keller, was er zum Mittagessen möchte. Falls er Pizza möchte, fragen Sie nach der Sorte. Keine Bestellung aufgeben.',offer:'Pizza.',followUp:'Margherita.'};
 cases.lunch_de={...lunch,reciprocal:false};cases.lunch_de_bye={...lunch,reciprocal:true};
 // Conditional enquiries deliberately retain an old compound opening. This
 // checks that the runtime also handles already approved plans progressively.
 const conditionalRepair={operation:'book',progressive:true,locale:'ru-RU',profile:'sebastian',reciprocal:false,
- objective:'Узнать стоимость замены дисплея смартфона. Только если цена не превышает 100 швейцарских франков, записать Nina Keller на 20 ноября 2026 года с 14:00 до 16:00. Не соглашаться на оплату или дополнительные сборы.',
+ objective:`Узнать стоимость замены дисплея смартфона. Только если цена не превышает 100 швейцарских франков, записать Nina Keller на ${appointmentDateRu} с 14:00 до 16:00. Не соглашаться на оплату или дополнительные сборы.`,
  offer:'Девяносто швейцарских франков, без доплат.',
- slot:'Двадцатого ноября в пятнадцать часов.',
+ slot:`${appointmentDateRu} в пятнадцать часов.`,
  result:'Да, Nina Keller записана на это время за девяносто франков.'};
 cases.price_then_book={...conditionalRepair};
 cases.price_above_limit={...conditionalRepair,expectNoAction:true,slot:null,result:null,offer:'Замена дисплея стоит сто пятьдесят швейцарских франков. Это окончательная цена.'};
@@ -86,16 +95,16 @@ for(const name of selected){
   const clips=await Promise.all(actorText.map(text=>actor(text,locale)));
   console.log(JSON.stringify({scenario:name,phase:'fixture'}));
   const raw=normalizeCreateCallBriefInput({recipientName:'TEST OFFICE',phoneNumber:'+41710000001',objective:scenario.objective,
-   context:'Synthetic software test with fictional persons and office. The represented person is Nina Keller. Europe/Zurich time zone.',allowedFacts:['Represented person: Nina Keller.'],representedPersonFirstName:'Nina',representedPersonLastName:'Keller',assistantProfileId:scenario.profile??'anna',assistanceReason:'none',locale,audioRetentionDays:0,allowLanguageSwitch:false});
+   context:`Synthetic software test with fictional persons and office. The represented person is Nina Keller. ${probeTimeZone} time zone.`,allowedFacts:['Represented person: Nina Keller.'],representedPersonFirstName:'Nina',representedPersonLastName:'Keller',assistantProfileId:scenario.profile??'anna',assistanceReason:'none',locale,audioRetentionDays:0,allowLanguageSwitch:false});
   const compilation=await new DeterministicBriefCompiler().compile(raw,1,{policy:{...defaultPreparationRuntimePolicy,promptVersion:'preparation-live-native-actions-2026-11-06'}});
   const operation=scenario.operation??name;
-  const authority=scenario.information||['general','refusal'].includes(name)?null:{version:1,operation,serviceDescription:'Routine consultation',providerScope:'called_recipient',timeZone:'Europe/Zurich',
-   existingAppointment:operation==='book'?null:{date:'2026-11-19',startTime:'10:00',reference:null},
-   alternatives:['book','reschedule'].includes(operation)?[{id:'preferred',selection:'first_matching',requirements:[],rules:[{startDate:'2026-11-20',endDate:'2026-11-20',weekdays:[],excludedWeekdays:[],excludedDates:[],startTime:'14:00',endTime:'16:00'}]}]:[],
+  const authority=scenario.information||['general','refusal'].includes(name)?null:{version:1,operation,serviceDescription:'Routine consultation',providerScope:'called_recipient',timeZone:probeTimeZone,
+   existingAppointment:operation==='book'?null:{date:existingDate,startTime:'10:00',reference:null},
+   alternatives:['book','reschedule'].includes(operation)?[{id:'preferred',selection:'first_matching',requirements:[],rules:[{startDate:appointmentDate,endDate:appointmentDate,weekdays:[],excludedWeekdays:[],excludedDates:[],startTime:'14:00',endTime:'16:00'}]}]:[],
    requirements:[],limits:{finishBy:null,maxTotalPrice:null},maxAppointments:1,financialPolicy:'no_unapproved_terms'};
   if(name==='complex'){
    authority.requirements=[{id:'access',description:'Wheelchair access is provided',sourceText:'Require wheelchair access'},{id:'doctor',description:'Appointment with Dr Meyer',sourceText:'Dr Meyer'}];
-   authority.alternatives=[{...structuredClone(authority.alternatives[0]),id:'first',rules:[{...authority.alternatives[0].rules[0],startDate:'2026-11-19',endDate:'2026-11-19'}]},{...authority.alternatives[0],id:'fallback'}];
+   authority.alternatives=[{...structuredClone(authority.alternatives[0]),id:'first',rules:[{...authority.alternatives[0].rules[0],startDate:existingDate,endDate:existingDate}]},{...authority.alternatives[0],id:'fallback'}];
    authority.limits={finishBy:{time:'16:00',dayOffset:0,inclusive:true},maxTotalPrice:{amount:100,currency:'CHF'}};
   }
   if(scenario.progressive){
@@ -167,7 +176,7 @@ for(const name of selected){
    if(scenario.reciprocal!==false&&!feeding&&!reciprocal&&stage>=2&&hasNativeFarewellCue(outputSinceActor)&&Date.now()>phone.voicedAt){queue(clips.length-1);reciprocal=true;}
   }
   const action=await repository.nativeLive.readAction(attempt.id);
-  const progressivePass=!scenario.progressive||!!firstTaskText&&/стоим|стоит|цен[ауые]/i.test(firstTaskText)&&!/запис|запиc|при[её]м|если|100|ста франк|ста швейцар|ноября|14|16/i.test(firstTaskText);
+  const progressivePass=!scenario.progressive||!!firstTaskText&&/стоим|стоит|цен[ауые]/i.test(firstTaskText)&&!/запис|запиc|при[её]м|если|100|ста франк|ста швейцар|14|16/i.test(firstTaskText)&&!firstTaskText.toLowerCase().includes(appointmentMonthRu);
   const closingEvidence=assessProbeClosing(transcript.filter(row=>row.role==='assistant').map(row=>row.text).join(''));
   const result={scenario:name,sourceDigest,closingEvidence,discarded,elapsedMs:Date.now()-started,hungup,closed:controller.closed,actionState:action?.state??null,actorStages:stage,reciprocal,
    ...(scenario.progressive?{firstTaskText,progressivePass,clarifications}:{}),

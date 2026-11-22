@@ -3,12 +3,37 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { isolatedTestDatabase } from "../db/isolated-test-database";
 import { PostgresCallRepository } from "./postgres-call-repository";
-import { nativeAction } from "../test-helpers/native-appointment";
+import { nativeAction,nativeAuthority } from "../test-helpers/native-appointment";
 import { approvedCall } from "../voice/voice-test-helpers";
+import { LiveAppointmentObservation } from "../voice/live-appointment-observation";
 
 const db=isolatedTestDatabase(),sql=postgres(db.url,{max:3,onnotice:()=>{}}),key=Buffer.alloc(32,12);
 beforeAll(()=>db.setup());afterAll(async()=>{await sql.end();await db.teardown();});
 describe("durable native refusal",()=>{
+  it("persists a first late observation without manufactured delivery and preserves export/deletion compatibility",async()=>{
+    const repository=new PostgresCallRepository(db.url,key),h=await approvedCall(undefined,repository,"en-GB","CA-live-observation");
+    try{
+      await repository.nativeLive.reserve(h.brief.id,h.attempt.id);
+      const call=new LiveAppointmentObservation(nativeAuthority,{store:repository.nativeLive,callId:h.brief.id,attemptId:h.attempt.id,
+        snapshotHash:h.snapshot.compilationSnapshotHash,representedPerson:"Nina Keller",locale:"en-GB",mark:()=>{},trace:()=>{}});
+      await call.restore();call.transcript("recipient","Yes, agreed.",1000,2000,1);
+      expect(await call.tool("record_appointment_result",{actionId:null,revision:null,outcome:"confirmed",observedThroughEpoch:1,
+        assistantQuote:null,recipientQuote:"Yes, agreed.",proposal:{operation:"book",alternativeId:"preferred",date:"2099-09-16",startTime:"15:00",
+          timeZone:"Europe/Zurich",existingAppointment:null,totalPrice:{kind:"unknown"},durationMinutes:15,requiresUnapprovedTerms:false}},()=>true)).toMatchObject({ok:true});
+      await call.settled();expect(call.persistence.status).toBe("saved");
+      const action=call.action!;
+      expect(await repository.nativeLive.readAction(h.attempt.id)).toMatchObject({schemaVersion:2,state:"confirmed",revision:1,authorizedAt:null,
+        delivery:{status:"not_observed"},observation:{coverage:"linked"}});
+      expect((await repository.get(h.brief.id))?.nativeAppointmentAction).toEqual(action);
+      expect((await repository.exportCallTextData(h.brief.id)).nativeAppointmentActions).toEqual([action]);
+      const [row]=await sql`SELECT state,payload_ciphertext FROM live_native_action_revisions WHERE call_attempt_id=${h.attempt.id}`;
+      expect(row!.state).toBe("confirmed");expect(row!.payload_ciphertext).not.toContain("agreed");
+      await repository.nativeLive.discard(h.attempt.id,"recording_refused");
+      expect(await repository.nativeLive.readAction(h.attempt.id)).toBeNull();
+      await expect(repository.nativeLive.saveAction({...action,revision:2,state:"uncertain",confirmation:null})).rejects.toThrow("LIVE_CONVERSATION_DISCARDED");
+      expect((await repository.exportCallTextData(h.brief.id)).nativeAppointmentActions).toEqual([]);
+    }finally{await h.service.close();}
+  });
   it("journals encrypted action revisions with concurrency control and fences them on refusal",async()=>{
     const repository=new PostgresCallRepository(db.url,key),h=await approvedCall(undefined,repository,"en-GB","CA-native-action");
     try{

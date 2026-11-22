@@ -1,27 +1,24 @@
 # Documentation
 
-**Source reviewed:** 2026-11-13, stable checkpoint `stable-2026-11-13`; schema catalog `0001`–`0116`.
+**Source reviewed:** 2026-11-22, accepted stable checkpoint `stable-2026-11-22`; schema catalog `0001`–`0116`.
 
-The maintained documents describe implemented behavior. Native GPT-Live v2 was
-accepted as the stable implementation on 2026-11-08 after local telephone testing.
-Its current configuration supports explicit activation in development and production.
-The environment example selects the stable native profile; managed Live remains the
-default without a profile and a recovery option on a compatible build. The current
-native profile uses compiler 17 / plan schema 11 / approval 10, with the approved
-localized plan as the sole conversation task context. Post-call assessment retains
-the original source. The [10 November stabilization record](plans/native-runtime-plan-boundary-stabilization-2026-11-10.md)
-distinguishes automated checks and the owner-reported successful local test from
-production rollout, which remains separate. The
-[11 November preparation and appointment record](reports/preparation-holistic-validation-2026-11-11.md)
-documents that release's diagnostics, verification and user-reported local acceptance.
-The [12 November stable checkpoint](reports/native-brand-stable-2026-11-12.md)
-records the current runtime `live-plan-only-2026-11-12.2`, accepted pronunciation,
-German greeting and transcript spelling. Host-specific evidence stays in local operational records.
-The [13 November stable checkpoint](reports/preparation-results-stable-2026-11-13.md)
-adds preparation reliability, display translation and conversation-based results,
-retaining that voice runtime. The separate
-[production activation list](plans/production-activation-stable-2026-11-13.md)
-identifies the saved policy and code versions required on production.
+The maintained documents describe implemented behavior. The owner accepted
+`native_v2_autonomy` / `live-owned-2026-11-22.2` as stable after the local telephone
+test on 22 November. Its one-generation preparation, Live-owned interpretation and
+v10 conversation results preserve compiler 17 / plan schema 11 / approval 10 and
+the complete approved localized startup context. The environment example selects
+this profile; existing environments and deployed versions are not changed by docs.
+
+The [current stable record](reports/live-orchestration-stable-2026-11-22.md) separates
+verified behavior, remaining scenario coverage and the annotated tag's exact-commit
+CI evidence. [Production activation](plans/production-activation-stable-2026-11-22.md)
+remains a separate operation. Older `native_v2` and managed profiles remain on the
+same build; rollback must preserve compatibility with new policies and results.
+
+Historical milestones remain evidence: the [11 November preparation release](reports/preparation-holistic-validation-2026-11-11.md),
+[12 November brand/voice checkpoint](reports/native-brand-stable-2026-11-12.md) and
+[13 November preparation/results checkpoint](reports/preparation-results-stable-2026-11-13.md).
+They do not describe the current selected profile. Host-specific records remain local.
 
 ## Maintained references
 
@@ -37,6 +34,14 @@ identifies the saved policy and code versions required on production.
 | [Task information and testing](task-input-and-testing.md) | Information sources, 30-day audio default, tester grants, scenario catalog, expense attribution and PDF assessment |
 
 ## Verification records
+
+[Stable Live orchestration checkpoint, 22 November 2026](reports/live-orchestration-stable-2026-11-22.md)
+records owner acceptance, the selected versions and tag/CI policy. The
+[local incident and successful follow-up call](reports/local-call-orchestration-regressions-2026-11-22.md)
+records the fixes, automated/provider checks and actual telephone evidence, including
+the unexercised precommit permission-tool path. The
+[initial candidate report](reports/live-orchestration-simplification-2026-11-22.md)
+is the earlier implementation history, superseded by that follow-up.
 
 [Conversation-based assessment and appointment card, 13 November 2026](reports/conversation-assessment-2026-11-13.md)
 records summary v9, retained runtime and billing boundaries, regression tests and
@@ -60,6 +65,13 @@ records the earlier native integrity checkpoint, dated test evidence, local acti
 and outstanding acceptance. It does not claim fresh telephone validation.
 
 ## Implementation plans
+
+[Live orchestration simplification and voice preservation, 22 November 2026](plans/live-orchestration-simplification-2026-11-22.md)
+implements a smaller deterministic permission boundary and separates spoken agreements
+from internal appointment recording. It preserves the accepted Live instructions,
+complete approved context at startup, continuous audio and existing playback-based
+closing. The accepted implementation and successful ordinary appointment call are
+recorded above. Further scenario coverage and production activation remain separate.
 
 [Preparation audit reliability and simplification, 13 November 2026](plans/preparation-audit-reliability-2026-11-13.md)
 implements a follow-up: narrow blocking to material task/authority differences,

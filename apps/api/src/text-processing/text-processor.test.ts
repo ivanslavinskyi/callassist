@@ -51,6 +51,26 @@ function setup(payload: unknown) {
 }
 
 describe("OpenAI text transformations", () => {
+  it.each([
+    { kind: plan.kind, input: plan, output: translatedPlan },
+    { kind: translation.kind, input: translation, output: { segments: [
+      { id: "segment.0", text: "Офіс відчинений?" }, { id: "segment.1", text: "Ми працюємо до 17:00." }
+    ] } },
+    { kind: summary.kind, input: summary, output: summaryOutput }
+  ])("keeps Fast available after the former tariff cutoff for $kind", async ({ input, output }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+    try {
+      const fixture = setup(output);
+      await fixture.processor.process(input, { ...fixture.options, profile: { model: "gpt-6-luna", serviceTier: "fast" } });
+      expect(fixture.before).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        requestedServiceTier: "fast", reserveUsdMicros: expect.any(Number)
+      }));
+      expect(JSON.parse(String(fixture.fetchImplementation.mock.calls[0]![1]!.body))).toMatchObject({ model: "gpt-6-luna", service_tier: "fast" });
+      expect(fixture.completed).toEqual([expect.objectContaining({ outcome: "succeeded" })]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("sends summary contract limits and exposes content-free validation diagnostics", async () => {
     const fixture = setup({ ...summaryOutput, overview: Array.from({ length: 5 }, () => ({ label: "Hours", text: "Open until 17:00.", findingIds: ["question.0"] })) });
     await expect(fixture.processor.process(summary, fixture.options)).rejects.toMatchObject({ code: "TEXT_RESPONSE_INVALID" });

@@ -70,6 +70,23 @@ export const nativeAppointmentProposalSchema = z.strictObject({
 });
 export type NativeAppointmentProposal = z.infer<typeof nativeAppointmentProposalSchema>;
 
+/** Facts interpreted by Live; the host checks the approved mechanical bounds. */
+export const liveAppointmentCandidateSchema = z.strictObject({
+  operation: nativeAppointmentOperationSchema, alternativeId: identifier.nullable(),
+  date: appointmentDateSchema, startTime: appointmentTimeSchema, timeZone: appointmentTimeZoneSchema,
+  existingAppointment: nativeExistingAppointmentSchema.nullable(),
+  // Plain union emits provider-supported anyOf; the distinct kind literals still
+  // keep unknown, free and a known amount mutually exclusive.
+  totalPrice: z.union([
+    z.strictObject({kind:z.literal("unknown")}),
+    z.strictObject({kind:z.literal("free")}),
+    z.strictObject({kind:z.literal("amount"),amount:z.number().finite().min(0).max(1_000_000_000),currency:z.string().regex(/^[A-Z]{3}$/)})
+  ]),
+  durationMinutes: z.number().int().min(1).max(44_640).nullable(),
+  requiresUnapprovedTerms: z.boolean()
+});
+export type LiveAppointmentCandidate = z.infer<typeof liveAppointmentCandidateSchema>;
+
 export function nativeAuthorityFromLegacy(value: AppointmentAuthorization): NativeAppointmentAuthorization {
   return nativeAppointmentAuthorizationSchema.parse({version:1,operation:value.operation,serviceDescription:value.serviceDescription,
     providerScope:value.providerScope,timeZone:value.timeZone,existingAppointment:value.operation==="confirm_existing"
@@ -86,7 +103,7 @@ export const nativeAppointmentTermsEvidenceSchema=z.strictObject({version:z.lite
     z.strictObject({kind:z.literal("free"),amount:z.literal(0),currency:z.null()})]).nullable(),durationMinutes:z.number().positive().nullable()});
 export type NativeAppointmentTermsEvidence=z.infer<typeof nativeAppointmentTermsEvidenceSchema>;
 
-export const nativeAppointmentActionSchema = z.strictObject({
+export const legacyNativeAppointmentActionSchema = z.strictObject({
   schemaVersion:z.literal(1),id:z.uuid(),callBriefId:z.uuid(),callAttemptId:z.uuid(),revision:z.number().int().positive(),
   snapshotHash:z.string().regex(/^[a-f0-9]{64}$/),proposalHash:z.string().regex(/^[a-f0-9]{64}$/),
   representedPerson:z.string().min(1).max(200),proposal:nativeAppointmentProposalSchema,
@@ -99,9 +116,30 @@ export const nativeAppointmentActionSchema = z.strictObject({
     source:z.literal("recipient_statement"),independentlyVerified:z.literal(false)}).nullable(),
   authorizedAt:z.iso.datetime(),updatedAt:z.iso.datetime()
 });
+export const liveAppointmentObservationSchema = z.strictObject({
+  ...legacyNativeAppointmentActionSchema.shape,
+  schemaVersion:z.literal(2), candidate:liveAppointmentCandidateSchema,authorizedAt:z.iso.datetime().nullable(),
+  observation:z.strictObject({
+    source:z.literal("live_interpretation"), outcome:z.enum(["confirmed","declined","uncertain"]),
+    reportedAt:z.iso.datetime(), observedAt:z.iso.datetime().nullable(),requestHash:z.string().regex(/^[a-f0-9]{64}$/),
+    captureId:z.uuid(),observedThroughEpoch:z.number().int().nonnegative().nullable(),current:z.boolean(),
+    reportedCandidate:liveAppointmentCandidateSchema.nullable(),
+    authority:z.strictObject({status:z.enum(["within","outside"]),reason:z.string().min(1).max(160).nullable()}),
+    coverage:z.enum(["linked","partial","missing"]),
+    assistantQuote:z.string().min(1).max(8000).nullable(),recipientQuote:z.string().min(1).max(8000).nullable(),
+    references:z.array(z.strictObject({role:z.enum(["assistant","recipient"]),sequence:z.number().int().positive(),epoch:z.number().int().nonnegative(),
+      startMs:z.number().finite().nonnegative(),endMs:z.number().finite().nonnegative()})).max(512)
+  }).nullable()
+});
+export type LiveAppointmentObservationRecord = z.infer<typeof liveAppointmentObservationSchema>;
+export const nativeAppointmentActionSchema = z.discriminatedUnion("schemaVersion",[
+  legacyNativeAppointmentActionSchema,liveAppointmentObservationSchema
+]);
 export type NativeAppointmentAction = z.infer<typeof nativeAppointmentActionSchema>;
 
 export function nativeActionTransitionAllowed(previous:NativeAppointmentAction|null,next:NativeAppointmentAction) {
+  if(next.schemaVersion===2) return liveObservationTransitionAllowed(previous,next);
+  if(previous?.schemaVersion===2)return false;
   if(!previous)return next.revision===1 && next.state==="authorized" && next.episode===1;
   if(next.revision!==previous.revision+1 || next.callAttemptId!==previous.callAttemptId || next.callBriefId!==previous.callBriefId || next.snapshotHash!==previous.snapshotHash)return false;
   if(next.id!==previous.id||next.proposalHash!==previous.proposalHash)
@@ -114,4 +152,23 @@ export function nativeActionTransitionAllowed(previous:NativeAppointmentAction|n
     (previous.state==="delivered" && ["uncertain","declined"].includes(next.state)) ||
     (previous.state==="uncertain" && next.state==="declined") ||
     (previous.state==="confirmed" && next.state==="uncertain");
+}
+
+/** Version two journals observations, without inventing playback or retroactive permission. */
+function liveObservationTransitionAllowed(previous:NativeAppointmentAction|null,next:LiveAppointmentObservationRecord) {
+  if(next.state==="delivered"||next.delivery.status!=="not_observed"||next.delivery.mark!==null||
+    next.delivery.assistantQuote!==null||next.delivery.observedAt!==null)return false;
+  if(next.state==="authorized"&&(next.observation!==null||next.authorizedAt===null))return false;
+  if(next.state==="confirmed"&&(!next.observation||next.observation.outcome!=="confirmed"||next.observation.authority.status!=="within"||!next.observation.current))return false;
+  if(next.state==="declined"&&(next.observation?.outcome!=="declined"||!next.observation.current))return false;
+  if(!previous)return next.revision===1&&next.episode===1;
+  if(previous.schemaVersion!==2||next.revision!==previous.revision+1||next.callAttemptId!==previous.callAttemptId||
+    next.callBriefId!==previous.callBriefId||next.snapshotHash!==previous.snapshotHash)return false;
+  if(next.id!==previous.id)return previous.state==="declined"&&next.episode===1;
+  if(next.proposalHash!==previous.proposalHash)return previous.state==="declined"&&next.episode===1 ||
+    previous.state==="authorized"&&previous.observation===null&&next.state==="authorized"&&next.observation===null&&
+    next.episode===previous.episode&&next.intent===previous.intent;
+  // A journal never rewinds an observed result into a new request.
+  return next.episode===previous.episode&&next.intent===previous.intent&&
+    !(next.state==="authorized"&&previous.state!=="authorized");
 }
