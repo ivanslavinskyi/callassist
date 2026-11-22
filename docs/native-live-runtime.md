@@ -1,7 +1,7 @@
 # Native GPT-Live runtime
 
 **Status:** Stable checkpoint `stable-2026-11-13`, accepted by the user after local testing. Production rollout remains separate.\
-**Source reviewed:** 2026-11-13.\
+**Source reviewed:** 2026-11-22; the stable profile remains unchanged.\
 **Audience:** engineers changing preparation, voice, appointment actions, results or accounting.
 
 This is the maintained specification for `live_native_v2`. It describes application
@@ -20,6 +20,12 @@ records the subsequent accepted pronunciation, German greeting and display spell
 The [13 November checkpoint](reports/preparation-results-stable-2026-11-13.md)
 retains that voice implementation and updates preparation, display translation and
 post-call assessment. See the [activation list](plans/production-activation-stable-2026-11-13.md).
+
+The opt-in `native_v2_autonomy` candidate implements the
+[22 November simplification plan](plans/live-orchestration-simplification-2026-11-22.md).
+Unless explicitly stated otherwise, appointment evidence and result-review rules
+below describe the stable `native_v2` profile. The candidate differences are
+specified separately below; implementation does not imply voice acceptance or rollout.
 
 ## Architecture and ownership
 
@@ -68,6 +74,35 @@ deduplicated for the current observed recipient input; a later answer can resolv
 an earlier inconclusive attempt without another commitment. Unchanged input never
 starts another result review.
 
+The autonomy candidate removes appointment-result recovery and the confirmed-journal
+prerequisite for task completion. Live interprets the actual task and spoken answer;
+the host checks typed mechanical limits before a dependent commitment. Recording
+that answer is an observation, which can arrive late and does not gate ordinary
+speech or hangup. Missing captions and persistence failures are diagnostic facts,
+not requests for new human confirmation. There is no additional semantic reviewer.
+
+`prepare_appointment` checks operation, existing arrangement identity, approved
+date/time window and zone, DST and past-time validity, explicit price/currency and
+finish limits, and unapproved terms. Live retains responsibility for prose conditions,
+service/recipient meaning, alternative order and the contextual meaning of “yes”.
+Unknown price is distinct from free; it is not silently converted to zero.
+The host does not independently know whether the recipient's calendar is available.
+
+`record_appointment_result` retains Live's result even without an earlier journal
+entry. It never fabricates prior authorization or played delivery. Optional quotation
+links improve trace coverage without becoming a speech prerequisite. The host binds
+the observation to the backend response's actual input generation; an older result
+cannot overrule newer input. Candidate revisions prevent conflicting writes. These
+checks do not start a result-review loop or add a human confirmation step.
+
+The physical closing implementation is shared and unchanged. The candidate keeps
+farewell/quiet/interrupted-closing recovery and the two-second confirmed-result
+fallback, driven by a current in-memory observation rather than a database receipt.
+`end_call` still requires observed closing speech and current recipient evidence,
+followed by the existing quiet, matching playback acknowledgment and late-input guard.
+Recording failure does not delay that sequence. See the
+[implementation and verification record](reports/live-orchestration-simplification-2026-11-22.md).
+
 Sources: [NativeLiveV2Call](../apps/api/src/voice/native-live-v2-call.ts),
 [Live transport and delegation](../apps/api/src/voice/live-conversation.ts),
 [runtime factory](../apps/api/src/voice/create-voice-runtime.ts).
@@ -77,6 +112,7 @@ Sources: [NativeLiveV2Call](../apps/api/src/voice/native-live-v2-call.ts),
 | Selection | Result |
 | --- | --- |
 | `CALL_RUNTIME_PROFILE=native_v2` | Native v2, compiler 17 preparation policy, hangup enabled; recommended |
+| `CALL_RUNTIME_PROFILE=native_v2_autonomy` | Opt-in simplification candidate; same preparation, native speech and closing; acceptance pending |
 | `CALL_RUNTIME_PROFILE=managed` | Managed Live, compiler 6 policy required, hangup enabled; rollback |
 | `VOICE_RUNTIME_DRIVER=live`, fallback `false`, experiment `off` | Managed `unified_live`; default selection |
 | Same settings, experiment `native_v1` | Earlier informational experiment; eligibility may select managed control |

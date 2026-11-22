@@ -6,6 +6,7 @@ import { SUPPLIED_INFORMATION_INSTRUCTIONS } from "./supplied-information";
 import { endCallReasons } from "../realtime/agent-hangup";
 
 export type NativeSession = { version?: 2; tools?: unknown[]; instructions: string; input: unknown[]; briefHash: string; briefUtf8Bytes: number;
+  orchestration?: "live_owned";
   profile?: "general" | "book" | "confirm_existing" | "reschedule" | "cancel"; opening?: string; backendMaxOutputTokens?: number;
   backendInstructions: string };
 export type NativeSelection = { reason: "eligible"; session: NativeSession } |

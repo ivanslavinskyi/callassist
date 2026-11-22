@@ -1,7 +1,7 @@
 # Runtime profiles
 
 **Status:** stable checkpoint `stable-2026-11-13`; production deployment is a separate operation.\
-**Source reviewed:** 2026-11-13.
+**Source reviewed:** 2026-11-22. The autonomy candidate is implemented but has not received acoustic acceptance or production activation.
 
 `CALL_RUNTIME_PROFILE` selects a reviewed pair of voice runtime and preparation
 instructions. The checked-in environment example selects `native_v2`. Existing
@@ -10,6 +10,7 @@ installations without this variable retain their previous low-level behavior.
 | Profile | Voice | Preparation policy | Compiler / plan schema |
 | --- | --- | --- | --- |
 | `native_v2` | Native v2, `live-plan-only-2026-11-12.2` | `preparation-live-holistic-2026-11-13-v2` | 17 / 11 |
+| `native_v2_autonomy` | Native v2 with Live-owned appointment meaning, `live-owned-2026-11-22.1` | Same as stable native | 17 / 11 |
 | `managed` | Managed Live, `live-managed-v9` | `preparation-2026-10-05` | 6 / 4 |
 
 The [12 November checkpoint](reports/native-brand-stable-2026-11-12.md) updates
@@ -28,7 +29,7 @@ The same stable checkpoint independently adds `review-translation-v1` and
 `summary-v9`; these are selected by the application build, not the profile command.
 See the [complete activation list](plans/production-activation-stable-2026-11-13.md).
 
-Both profiles select the Live driver, disable automatic Realtime fallback and enable
+All named profiles select the Live driver, disable automatic Realtime fallback and enable
 agent hangup. Models, service tiers, provider budgets, capacity limits, pricing and
 approved model profiles retain their existing settings. The holistic native release uses
 a smaller generation contract and checks execution completeness and source fidelity
@@ -40,6 +41,13 @@ can be empty. Live delegates silently after its farewell; only the backend suppl
 closing quotes. General calls require `end_call.noActionRequired=null`.
 
 ## Configuration
+
+`native_v2_autonomy` is an explicit candidate selector on the upgraded build. It
+shares the stable preparation policy, complete approved startup context, models,
+voices, media transport and closing mechanism. Only appointment permission,
+observation handling and the associated narrow prompt instructions differ. The
+environment example remains `native_v2`; no deployed settings are changed by
+adding this profile. See the [implementation record](reports/live-orchestration-simplification-2026-11-22.md).
 
 Set the same value for API and every worker:
 
@@ -118,6 +126,14 @@ not rewrite policy or terminate active calls. Policy changes are deployment oper
 with all instances stopped, not a hot switch in the admin UI.
 
 ## Rollback
+
+For the autonomy candidate, select `native_v2` on the **same upgraded build** after
+draining active calls and stopping matching API/worker processes. Its preparation
+policy is identical, so the configurator is a no-op when already aligned. Run the
+readiness check before restarting. This route preserves both historical v1 actions
+and v2 observations. An active attempt remains pinned to its original runtime
+identity; it cannot switch profiles mid-call. An older stable binary is not the
+rollback route because it does not understand v2 observation payloads.
 
 SQL catalog equality is not sufficient for binary rollback. The holistic release
 adds compiled schema 11 and summary source 3 while retaining approval 10 and

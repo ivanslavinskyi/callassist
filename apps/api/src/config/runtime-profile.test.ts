@@ -6,7 +6,7 @@ import { assertRuntimeProfileReady } from "../runtime/runtime-profile-readiness"
 import { InMemoryCallRepository } from "../storage/in-memory-call-repository";
 import { DeterministicBriefCompiler } from "../brief-compiler/brief-compiler";
 import { normalizeCreateCallBriefInput } from "@callassist/contracts";
-import { NATIVE_CONFIGURATION_VERSION } from "../voice/live-native-configuration";
+import { NATIVE_CONFIGURATION_VERSION, LIVE_OWNED_CONFIGURATION_VERSION } from "../voice/live-native-configuration";
 
 describe("explicit runtime profiles", () => {
   it("pins the role-fidelity release and requires an explicit transition from the previous native policy", async () => {
@@ -20,11 +20,23 @@ describe("explicit runtime profiles", () => {
     await expect(assertRuntimeProfileReady(previous, { CALL_RUNTIME_PROFILE: "native_v2" })).rejects.toThrow("RUNTIME_PROFILE_MISMATCH");
     expect(await previous.getPreparationSettings()).toEqual(before);
   });
-  it.each(["native_v2", "managed"] as const)("resolves %s from one setting in production", name => {
+  it.each(["native_v2", "native_v2_autonomy", "managed"] as const)("resolves %s from one setting in production", name => {
     const env = { CALL_RUNTIME_PROFILE: name, NODE_ENV: "production" };
     expect(voiceRuntimeMode(env)).toBe(runtimeProfiles[name].mode);
     expect(voiceRuntimeDriver(env)).toBe("live");
     expect(voiceAgentHangupEnabled(env)).toBe(true);
+  });
+  it("keeps autonomy opt-in with the same approved preparation and a distinct runtime identity", async () => {
+    expect(runtimeProfiles.native_v2_autonomy).toMatchObject({
+      promptVersion: runtimeProfiles.native_v2.promptVersion,
+      compilerVersion: runtimeProfiles.native_v2.compilerVersion,
+      planSchemaVersion: runtimeProfiles.native_v2.planSchemaVersion,
+      runtimeVersion: LIVE_OWNED_CONFIGURATION_VERSION
+    });
+    expect(runtimeProfiles.native_v2.runtimeVersion).toBe(NATIVE_CONFIGURATION_VERSION);
+    const repository = new InMemoryCallRepository({ preparationPromptVersion: runtimeProfiles.native_v2.promptVersion });
+    expect(await assertRuntimeProfileReady(repository, { CALL_RUNTIME_PROFILE: "native_v2_autonomy" }))
+      .toMatchObject({ name: "native_v2_autonomy", ready: true, runtimeVersion: LIVE_OWNED_CONFIGURATION_VERSION });
   });
   it.each([
     { VOICE_RUNTIME_DRIVER: "realtime" }, { VOICE_RUNTIME_LIVE_FALLBACK: "true" },
@@ -47,7 +59,7 @@ describe("explicit runtime profiles", () => {
     expect(await assertRuntimeProfileReady(native, { CALL_RUNTIME_PROFILE: "native_v2" })).toMatchObject({ ready: true, compilerVersion: "brief-compiler-17" });
     await expect(assertRuntimeProfileReady(native, { CALL_RUNTIME_PROFILE: "managed" })).rejects.toThrow("RUNTIME_PROFILE_MISMATCH");
   });
-  it.each(["native_v2", "managed"] as const)("prepares new %s tasks with the declared compiler/schema", async name => {
+  it.each(["native_v2", "native_v2_autonomy", "managed"] as const)("prepares new %s tasks with the declared compiler/schema", async name => {
     const input = normalizeCreateCallBriefInput({ recipientName: "Office", phoneNumber: "+41710000121", objective: "Ask about office opening hours",
       assistantProfileId: "sebastian", representedPersonFirstName: "Test", representedPersonLastName: "Owner", locale: "en-GB", allowedFacts: [] });
     const compilation = await new DeterministicBriefCompiler().compile(input, 1, {

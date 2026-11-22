@@ -1,7 +1,7 @@
 # Native GPT-Live validation
 
 **Status:** maintained engineering procedure.\
-**Source reviewed:** 2026-11-12.\
+**Source reviewed:** 2026-11-22.\
 **Scope:** `live_native_v2` verification; commands do not imply a production deployment.
 
 Use the [runtime specification](native-live-runtime.md) for behavior and the
@@ -37,6 +37,14 @@ PostgreSQL role with database-creation rights. Read
 [isolated-test-database.ts](../apps/api/src/db/isolated-test-database.ts) before
 configuring it; do not run fixtures against a working or production database.
 Mock-provider tests do not establish real model or telephone performance.
+
+For the opt-in `native_v2_autonomy` candidate, also run the new mechanical validator,
+observation, prompt-preservation and `native-live-autonomy` tests, the PostgreSQL
+native privacy suite, and the built runtime-profile switch/rollback check. Stable
+native tests remain required. The [implementation record](reports/live-orchestration-simplification-2026-11-22.md)
+lists completed offline checks. Paired model/audio and telephone acceptance in the
+[plan](plans/live-orchestration-simplification-2026-11-22.md) remains a separate release
+gate; mock socket success is not evidence that speech sounded natural.
 
 ## Runtime prerequisites
 

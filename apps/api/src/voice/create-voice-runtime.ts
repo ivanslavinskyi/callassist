@@ -19,6 +19,7 @@ export function createVoiceRuntime(options: OpenAILiveBridgeOptions, environment
     agentHangupEnabled: selectedRuntimeProfile(environment) ? true : options.agentHangupEnabled,
     nativeExperiment: mode === "live_native_v1",
     nativeV2: mode === "live_native_v2",
+    nativeOrchestration: selectedRuntimeProfile(environment)?.name === "native_v2_autonomy" ? "live_owned" : undefined,
     liveModel: environment.OPENAI_LIVE_MODEL?.trim() || "gpt-live-1",
     delegationModel: environment.OPENAI_LIVE_DELEGATION_MODEL?.trim() || "gpt-6-luna",
     speechModel: environment.OPENAI_SPEECH_MODEL?.trim() || "gpt-4o-mini-tts",

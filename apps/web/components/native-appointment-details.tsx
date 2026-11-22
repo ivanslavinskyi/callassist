@@ -23,6 +23,8 @@ export function NativeAppointmentDetails({authority,locale,headingLevel=2}:{auth
  </section>;
 }
 export function NativeAppointmentResult({action,locale}:{action:NativeAppointmentAction;locale:UiLocale}){
+ // Optional observation storage does not assess the conversation's outcome.
+ if(action.schemaVersion===2)return null;
  const copy=nativeAppointmentCopy(locale);return <section className="review-questions"><h3>{copy.operation[action.proposal.operation]} · {action.representedPerson}</h3>
  <p>{calendarDateDetails(action.proposal.date,formatLocale(locale),"numeric").dateLabel}, {action.proposal.startTime} ({action.proposal.timeZone})</p>
  <p>{copy.state[action.state]}</p>{action.state==="confirmed"?<p className="muted-text">{copy.source}</p>:null}</section>;

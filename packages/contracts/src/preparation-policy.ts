@@ -80,7 +80,7 @@ export const preparationSettingsViewSchema = z.strictObject({
   // Runtime capability, not a quality attestation or a client-writable setting.
   localTesting: z.boolean().optional(),
   runtimeProfile: z.strictObject({
-    name: z.enum(["native_v2", "managed"]), release: z.string(), mode: z.enum(["live_native_v2", "unified_live"]),
+    name: z.enum(["native_v2", "native_v2_autonomy", "managed"]), release: z.string(), mode: z.enum(["live_native_v2", "unified_live"]),
     runtimeVersion: z.string(), compilerVersion: z.string(), planSchemaVersion: z.string(),
     expectedPromptVersion: z.string(), actualPromptVersion: z.string(), ready: z.boolean()
   }).optional(),

@@ -38,6 +38,11 @@ identifies the saved policy and code versions required on production.
 
 ## Verification records
 
+[Live orchestration simplification candidate, 22 November 2026](reports/live-orchestration-simplification-2026-11-22.md)
+records the opt-in `native_v2_autonomy` implementation, preserved startup/voice/closing
+boundaries, offline verification and remaining acoustic acceptance. Stable remains
+selectable on the same build; production activation has not been performed.
+
 [Conversation-based assessment and appointment card, 13 November 2026](reports/conversation-assessment-2026-11-13.md)
 records summary v9, retained runtime and billing boundaries, regression tests and
 the offline replay of the last local call. Internal registration no longer gates
@@ -65,8 +70,8 @@ and outstanding acceptance. It does not claim fresh telephone validation.
 plans a smaller deterministic permission boundary and separates spoken agreements
 from internal appointment recording. It preserves the accepted Live instructions,
 complete approved context at startup, continuous audio and existing playback-based
-closing. The plan includes incident regressions, compatibility, comparative voice
-acceptance and rollback; implementation and activation remain future work.
+closing. The opt-in implementation is recorded above. Comparative voice acceptance
+and activation remain future work.
 
 [Preparation audit reliability and simplification, 13 November 2026](plans/preparation-audit-reliability-2026-11-13.md)
 implements a follow-up: narrow blocking to material task/authority differences,

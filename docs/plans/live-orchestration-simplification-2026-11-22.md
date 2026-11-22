@@ -1,7 +1,7 @@
 # Live orchestration simplification and voice preservation
 
 **Date:** 22 November 2026, Europe/Zurich.\
-**Status:** implementation plan; no runtime changes or activation in this commit.\
+**Status:** opt-in implementation completed in this branch; see the [implementation record](../reports/live-orchestration-simplification-2026-11-22.md). Acoustic acceptance and activation remain pending.\
 **Source baseline:** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, stable checkpoint `stable-2026-11-13`.\
 **Voice baseline:** native v2, `live-plan-only-2026-11-12.2`; compiler 17, plan schema 11, approval 10, summary v9.
 
@@ -546,23 +546,28 @@ verified rollback route for later calls. Preserve evidence before making changes
 
 ## Completion checklist
 
-- [ ] Synthetic incident and historical closing regressions reproduce the baseline.
-- [ ] Accepted Live instructions and complete startup context are preserved.
-- [ ] Mechanical permission and observation recording are separate.
-- [ ] Ordinary agreement and confirmation meaning belong to Live.
-- [ ] No conversation progress depends on exact appointment quote matching or a journal receipt.
-- [ ] Dynamic conditions, corrections and repeat execution remain bounded.
-- [ ] Media forwarding, interruption and physical closing protections pass unchanged.
-- [ ] Closing fallback remains effective without appointment-result review loops.
-- [ ] Storage, deletion, old approvals, queued jobs and downstream readers are compatible.
+Implementation and offline checks are tracked here. Paired listening acceptance
+remains a separate gate; the candidate has not been promoted. Startup preauthorization
+is deliberately deferred for the schema-11 reasons in the implementation record.
+
+- [x] Synthetic incident ordering and historical closing regressions are covered offline.
+- [x] Accepted Live instructions and complete startup context are preserved, apart from the narrowly documented appointment procedure edits.
+- [x] Mechanical permission and observation recording are separate.
+- [x] Ordinary agreement and confirmation meaning belong to Live.
+- [x] No conversation progress depends on exact appointment quote matching or a journal receipt.
+- [x] Dynamic conditions, corrections and repeat execution remain bounded.
+- [x] Media forwarding, interruption and physical closing protections pass unchanged in deterministic tests.
+- [x] Closing fallback remains effective without appointment-result review loops in deterministic tests.
+- [x] Versioned storage, deletion, old approvals and downstream readers pass compatibility tests; preparation jobs retain their unchanged policy/schema.
 - [ ] Paired model and telephone listening acceptance meets the release gates.
-- [ ] Runtime identity, operational measurements and rollback are verified.
-- [ ] Maintained documentation describes the implemented candidate accurately.
+- [x] Runtime identity and same-build profile switch/rollback are verified offline.
+- [ ] Paired operational measurements demonstrate the release gates on actual Live audio.
+- [x] Maintained documentation describes the implemented candidate accurately.
 
 ## Relationship to existing documentation
 
-The [native runtime specification](../native-live-runtime.md) remains the source
-of truth for current implemented behavior until the candidate is implemented.
+The [native runtime specification](../native-live-runtime.md) describes the stable
+profile and the explicit differences of the implemented candidate.
 The [validation guide](../native-live-validation.md) and
 [runtime profiles](../runtime-profiles.md) retain their operational boundaries.
 
