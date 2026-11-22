@@ -1,9 +1,64 @@
 # Live orchestration simplification and voice preservation
 
 **Date:** 22 November 2026, Europe/Zurich.\
-**Status:** opt-in implementation completed in this branch; see the [implementation record](../reports/live-orchestration-simplification-2026-11-22.md). Acoustic acceptance and activation remain pending.\
+**Status:** consistent follow-up implemented and locally activated as `live-owned-2026-11-22.2`, preparation policy revision 26. Automated, database and actual provider checks pass; the failed result was regenerated successfully. A new telephone test of the final implementation remains outstanding. Production remains unchanged.\
 **Source baseline:** `e8d0e8d72cc86ade61eecd020a5b2daa0b2cc425`, stable checkpoint `stable-2026-11-13`.\
 **Voice baseline:** native v2, `live-plan-only-2026-11-12.2`; compiler 17, plan schema 11, approval 10, summary v9.
+
+## Follow-up scope after the local call
+
+The local test on 22 November reached a spoken agreement, but an unsupported
+tool-schema keyword disabled the entire delegated backend, including `end_call`.
+The application ignored the startup rejection and repeatedly retried that broken
+configuration after goodbye. Separately, four successful summary responses were
+rejected by literal numeric comparisons. The rejected prose was not retained;
+its exact failing literal cannot be recovered. These failures require removing
+coupling and duplicate judgments, not more runtime semantic guards.
+
+The revised implementation boundary is consistent across all three stages:
+
+| Stage | Model responsibility | Application responsibility |
+| --- | --- | --- |
+| Preparation | Interpret the complete task, conditions, clarification needs and supported scope in one structured generation. | Assemble the approved plan, preserve identity and authority, validate shape and transport limits. Keep one bounded repair for unusable output; remove the mandatory second semantic audit. |
+| Conversation | Interpret answers, corrections, commitments and completion. | Check explicit mechanical limits before commitments, retain observations, and execute playback-aware closing. Diagnostic storage and exact recipient quotation do not authorize or delay conversation progress. |
+| Result | Interpret the complete original conversation, choose the final appointment outcome and write the summary. | Validate source identities/references, derive displayed quotations from cited source text, check the chosen date/time against authority and publish. Do not reject natural numeric formatting or infer contradictions from paraphrases/unused alternatives. |
+
+Concrete follow-up work:
+
+1. Emit supported provider schemas and test the emitted boundary. Treat an explicit
+   Responses-configuration rejection as a technical session failure; do not retry
+   identical configuration through conversation recovery.
+2. Give the autonomy profile a versioned preparation policy with one generator,
+   no blocking critic, and no audit/semantic-regeneration cascade. Preserve full
+   generation context and Live startup context. Preserve expired alternatives
+   as task data; validate the actual proposed commitment against current time.
+3. Reduce candidate `end_call` to its meaningful operation and closing evidence.
+   Keep playback, quiet tail, marks and interruption protections. Make terminal
+   audit persistence independent of physical hangup. Rechecking an unchanged
+   appointment must not manufacture a human status-confirmation ritual.
+4. Version the result change as `summary-v10`: reference-based narrative checks,
+   source-derived audit quotation, model-selected final outcome and separate
+   calendar eligibility. Prefer one request with the whole transcript within the
+   existing input limit. Chunked evidence without a whole-conversation evaluation
+   remains explicitly partial; textual differences are not a contradiction test.
+5. Preserve historical queued policies, v9 summaries and approved snapshots. A
+   retry of the failed v9 result creates a new v10 artifact over the same source.
+   Existing billing settlements are not recalculated by a display revision.
+6. Test ordinary information requests, short contextual answers, two time choices,
+   fallback conditions, refusal, cancellation/rescheduling, corrections, missing
+   captions, storage failure and natural hangup. Include real provider schema
+   acceptance and regenerate the reported result from the original transcript.
+
+No new semantic classifier, general workflow language, per-turn observer, context
+lookup, extra TTS stage or replacement conversation controller is part of this work.
+Authentication, consent/deletion, immutable source binding, explicit spending and
+time bounds remain separate technical responsibilities.
+
+The follow-up implementation and evidence are recorded in
+[the local regression report](../reports/local-call-orchestration-regressions-2026-11-22.md).
+All six implementation steps above are complete. Protocol tests cover closing;
+schema acceptance and preparation evaluations do not replace a real acoustic test.
+The original design and investigation below remain as the decision history.
 
 The application should enforce the user's explicit, mechanically checkable limits
 while Live owns conversation meaning and progress. Agreement in the conversation

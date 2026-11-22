@@ -75,7 +75,9 @@ export const liveAppointmentCandidateSchema = z.strictObject({
   operation: nativeAppointmentOperationSchema, alternativeId: identifier.nullable(),
   date: appointmentDateSchema, startTime: appointmentTimeSchema, timeZone: appointmentTimeZoneSchema,
   existingAppointment: nativeExistingAppointmentSchema.nullable(),
-  totalPrice: z.discriminatedUnion("kind", [
+  // Plain union emits provider-supported anyOf; the distinct kind literals still
+  // keep unknown, free and a known amount mutually exclusive.
+  totalPrice: z.union([
     z.strictObject({kind:z.literal("unknown")}),
     z.strictObject({kind:z.literal("free")}),
     z.strictObject({kind:z.literal("amount"),amount:z.number().finite().min(0).max(1_000_000_000),currency:z.string().regex(/^[A-Z]{3}$/)})

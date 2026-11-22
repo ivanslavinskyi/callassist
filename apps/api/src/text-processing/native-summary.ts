@@ -1,5 +1,8 @@
 import type { TextProcessingInput } from "./text-processor";
 
+export const LEGACY_NARRATIVE_LITERAL_INSTRUCTIONS = `Preserve the formatting of all digit sequences, amounts, dates, times, percentages, phone numbers and reference codes exactly. Never convert a written-out number to digits. In summaries, every numeric value or identifier must occur in its cited original evidence. For an unknown finding only, its check can supply what is still unknown. Do not calculate new values. Short labels may omit numbers. Use natural country/local-time wording when grounded in the transcript instead of reciting technical time-zone identifiers.`;
+const CONVERSATION_NARRATIVE_INSTRUCTIONS = `Write faithful, concise prose in the requested language, using natural date, time and numeric formatting. Preserve the meaning of amounts, dates, times, identifiers, conditions and uncertainty. Explain what the cited conversation establishes; the task describes what was requested, not what happened. Do not invent facts or change reference codes. Keep supporting source references for every reported or conditional finding and next step. Structured calendar extraction keeps its required formats; the server supplies assessment answerQuote from its referenced recipient segment.`;
+
 export function nativeSummaryAuthority(input: TextProcessingInput) {
   return input.kind === "call_summary" && (input.nativeFormat === "native-summary-v1" || input.nativeFormat === "native-summary-v2" || input.nativeFormat==="native-summary-v3") && (input.sourceContext?.version === 2 || input.sourceContext?.version === 3)
     ? input.sourceContext.nativeAppointmentAuthorization : null;
@@ -22,7 +25,12 @@ Normalize spoken dates and times only inside appointmentExtraction using the ori
 export function nativeSummaryInstructions(legacy: string, input: TextProcessingInput): string {
   const pinned = pinnedNativeSummaryInstructions(legacy, input);
   if (input.kind !== "call_summary" || input.assessmentBasis !== "conversation") return pinned;
-  return pinned
+  const narrative = input.narrativeValidation === "references" ? pinned
+    .replace(LEGACY_NARRATIVE_LITERAL_INSTRUCTIONS, CONVERSATION_NARRATIVE_INSTRUCTIONS)
+    .replace("and copy a short EXACT answerQuote.", "and leave answerQuote empty; the server copies an exact excerpt from the referenced recipient segment.")
+    .replace("Never repair the quoted source.", "Use the original source IDs without rewriting source segments.")
+    .replace("Normalize spoken dates and times only inside appointmentExtraction using", "Normalize structured dates and times inside appointmentExtraction using") : pinned;
+  return narrative
     .replace("and actionEvidence describes only application execution.", "and the approved task defines the permitted result.")
     .replace("calendar and action guards are applied by the server.", "calendar guards are applied by the server.")
     .replace("nativeAppointmentAction is the original attempt's application journal.", "Internal action journals are not part of this assessment.")
@@ -34,7 +42,7 @@ function pinnedNativeSummaryInstructions(legacy: string, input: TextProcessingIn
   const start = legacy.indexOf("When call_summary includes sourceContext,");
   const end = legacy.indexOf("The user message is a JSON data envelope", start);
   if (start < 0 || end < 0) throw new Error("SUMMARY_INSTRUCTIONS_SECTION_MISSING");
-  const narrative = input.kind === "call_summary" && ["native-summary-v2","native-summary-v3"].includes(input.nativeFormat??"") ? NATIVE_NARRATIVE_GROUNDING_INSTRUCTIONS + "\n" : "";
+  const narrative = input.kind === "call_summary" && input.narrativeValidation !== "references" && ["native-summary-v2","native-summary-v3"].includes(input.nativeFormat??"") ? NATIVE_NARRATIVE_GROUNDING_INSTRUCTIONS + "\n" : "";
   const task=nativeSummaryAuthority(input)?NATIVE_SUMMARY_INSTRUCTIONS:GENERAL_NATIVE_SUMMARY_INSTRUCTIONS;
   return legacy.slice(0, start) + "When call_summary includes sourceContext, use schemaVersion 3.\n" + task + "\n" + narrative + legacy.slice(end);
 }

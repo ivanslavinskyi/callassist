@@ -40,9 +40,11 @@ describe("revision-bound call results", () => {
     const foreign = { ...input, appointmentAction: { ...action, callAttemptId: "foreign-attempt" } };
     expect(buildDerivedTranscriptCopyText(foreign)).not.toContain(appointmentResultMessages.ru.unresolved);
     expect(JSON.stringify(buildDerivedTranscriptPdfDefinition(foreign))).not.toContain(appointmentResultMessages.ru.unresolved);
-    const conversation={...input,summaryGeneratorVersion:"summary-v9:test",summary:{schemaVersion:3 as const,appointmentExtraction:{candidates:[],conditions:[]},overview:[],findings:[],nextSteps:[],unresolved:[]}};
-    expect(buildDerivedTranscriptCopyText(conversation)).not.toContain(appointmentResultMessages.ru.unresolved);
-    expect(JSON.stringify(buildDerivedTranscriptPdfDefinition(conversation))).not.toContain(appointmentResultMessages.ru.unresolved);
+    for (const summaryGeneratorVersion of ["summary-v9:test","summary-v10:test"]) {
+      const conversation={...input,summaryGeneratorVersion,summary:{schemaVersion:3 as const,appointmentExtraction:{candidates:[],conditions:[]},overview:[],findings:[],nextSteps:[],unresolved:[]}};
+      expect(buildDerivedTranscriptCopyText(conversation)).not.toContain(appointmentResultMessages.ru.unresolved);
+      expect(JSON.stringify(buildDerivedTranscriptPdfDefinition(conversation))).not.toContain(appointmentResultMessages.ru.unresolved);
+    }
   });
   it("shows journal uncertainty independently of reported text and never borrows another attempt's booking", () => {
     const action = { callAttemptId: "current-attempt", state: "uncertain" as const, delivery: null };
@@ -50,6 +52,19 @@ describe("revision-bound call results", () => {
     expect(appointmentResultState(action, { ...revision, callAttemptId: "older-attempt" })).toBeNull();
     expect(appointmentResultState(action, { ...revision, callAttemptId: action.callAttemptId })).toBe("unresolved");
     expect(appointmentResultState({ ...action, state: "confirmed" }, { ...revision, callAttemptId: action.callAttemptId })).toBe("confirmed");
+  });
+  it.each(["summary-v9:test", "summary-v10:test"])("reads a conversation appointment result from %s", generatorVersion => {
+    const source = {...revision, callAttemptId:"attempt", segments:[{...revision.segments[0]!, role:"recipient" as const}]};
+    const payload = {schemaVersion:3 as const, appointmentExtraction:{candidates:[],conditions:[]},overview:[],findings:[],nextSteps:[],unresolved:[],
+      appointmentResult:{operation:"book" as const,representedPerson:"Alex Example",date:"2026-11-25",startTime:"10:00",timeZone:"Europe/Zurich",status:"confirmed" as const,sourceSegmentIds:[source.segments[0].id]}};
+    const artifact: CallTextArtifact = {...translation,kind:"call_summary",generatorVersion,payload,compilationId:"compilation",contextHash:"c".repeat(64),
+      sourceContext:{version:1,callAttemptId:source.callAttemptId,transcriptRevisionId:source.id,transcriptSourceHash:source.sourceHash,
+        compilationId:"compilation",compilationSnapshotHash:"d".repeat(64),callCreatedAt:source.createdAt,callConnectedAt:null,callEndedAt:null,
+        approvedAt:source.createdAt,actionEvidence:null,representedPerson:"Alex Example",appointmentAuthorization:{operation:"book",
+          serviceDescription:"Meeting",providerScope:"called_recipient",timeZone:"Europe/Zurich",windows:[{date:"2026-11-25",startTime:"10:00",endTime:"11:00"}],
+          selection:"first_matching",maxAppointments:1,financialPolicy:"no_new_financial_terms"}}};
+    expect(evidencedSummary(artifact,source)).toEqual(payload);
+    expect(evidencedSummary({...artifact,generatorVersion:"summary-v8:test"},source)).toBeNull();
   });
   it("keeps the original readable and exportable until a requested translation is valid and ready", () => {
     for (const unavailable of [

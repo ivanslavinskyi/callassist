@@ -35,15 +35,17 @@ try {
   assert.equal(inspect("native_v2", ["--apply"]).changed, true);
   assert.equal(inspect("native_v2", ["--apply"]).changed, false);
   assert.equal(inspect("native_v2", ["--check"]).ready, true);
-  // Candidate and stable share preparation and historical readers. Switching
-  // orchestration on this same build must not migrate or rewrite task policy.
+  // New autonomy preparations omit the semantic auditor. Explicit activation
+  // changes only future work; stable rollback restores its pinned policy.
+  assert.equal(inspect("native_v2_autonomy", ["--check"], 1).ready, false);
+  assert.equal(inspect("native_v2_autonomy", ["--apply"]).changed, true);
   assert.equal(inspect("native_v2_autonomy", ["--check"]).ready, true);
   assert.equal(inspect("native_v2_autonomy", ["--apply"]).changed, false);
-  assert.equal(inspect("native_v2", ["--check"]).ready, true);
-  assert.equal(inspect("native_v2", ["--apply"]).changed, false);
+  assert.equal(inspect("native_v2", ["--check"], 1).ready, false);
+  assert.equal(inspect("native_v2", ["--apply"]).changed, true);
   assert.equal(inspect("managed", ["--apply"]).changed, true);
   assert.equal(inspect("managed", ["--check"]).ready, true);
-  assert.equal((await sql`SELECT count(*)::int AS count FROM preparation_settings_audit`)[0]!.count, 2);
+  assert.equal((await sql`SELECT count(*)::int AS count FROM preparation_settings_audit`)[0]!.count, 4);
   console.log(JSON.stringify({ event: "built_runtime_profiles_verified", migrationOnCheck: false,
     nativeActivation: true, idempotent: true, autonomySwitchAndRollback: true, managedRollback: true, providerTraffic: false }));
 } finally { await sql?.end(); await fixture.teardown(); }

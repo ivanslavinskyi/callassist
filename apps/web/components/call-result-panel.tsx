@@ -103,7 +103,7 @@ export function CallResultPanel({ brief, userId, revision, taskLanguage, promptL
   }
   return <div className="call-result-panel">
     <CallAppointmentResult summary={summary} generatorVersion={summaryArtifact?.generatorVersion} action={nativeAppointmentAction} attemptId={revision.callAttemptId} locale={locale}/>
-    {appointmentState && !summary?.calendar && !(summary && summaryArtifact?.generatorVersion.startsWith("summary-v9:")) ? <p role="status">
+    {appointmentState && !summary?.calendar && !(summary && /^summary-v(?:9|10):/.test(summaryArtifact?.generatorVersion??"")) ? <p role="status">
       {appointmentResultMessages[locale][appointmentState]}
     </p> : null}
     {showSummary ? <section className="call-result-summary" aria-labelledby={`summary-heading-${revision.id}`}>

@@ -3,6 +3,8 @@ import type { LiveAppointmentCandidate, NativeAppointmentAction } from "@callass
 import { approvedPlanOnlyCall, authorization, flush, speech, TestSocket } from "./voice-test-helpers";
 import { NativeLiveV2Call } from "./native-live-v2-call";
 import { NATIVE_COMPLETION_TIMING } from "./live-native-completion";
+import { LIVE_OWNED_CONFIGURATION_VERSION, NATIVE_CONFIGURATION_VERSION, NATIVE_TRACE_DRAIN_MS } from "./live-native-configuration";
+import { MemoryNativeLiveStore } from "../storage/native-live-store";
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of cleanup.splice(0)) await close(); vi.useRealTimers(); });
@@ -23,9 +25,10 @@ async function fixture(liveOwned = true, withAppointment = true) {
   await h.repository.nativeLive.bind(h.attempt.id, "CA-LIVE");
   const hangup = vi.spyOn(h.service, "prepareAgentHangup").mockResolvedValue(true);
   const descriptor = vi.spyOn(h.service, "recordRuntimeDescriptor");
+  const logger={info:vi.fn(),warn:vi.fn(),error:vi.fn()};
   const call = new NativeLiveV2Call({service: h.service, apiKey: "fixture", agentHangupEnabled: true, nativeV2: true,
     ...(liveOwned ? {nativeOrchestration: "live_owned" as const} : {}),
-    createLiveSocket: () => live.ws, speechFetch: vi.fn(), validateStreamToken: (_binding, token) => token === "valid"});
+    createLiveSocket: () => live.ws, speechFetch: vi.fn(), logger, validateStreamToken: (_binding, token) => token === "valid"});
   cleanup.push(async () => {
     for (const resume of release) resume();
     call.dispose(); live.receive({type: "session.closed", reason: "close_requested", usage: {seconds: 2}});
@@ -43,12 +46,12 @@ async function fixture(liveOwned = true, withAppointment = true) {
   const invoke = (name: string, args: object) => call.tool({name, arguments: JSON.stringify(args)}, () => true);
   const transcript = (role: "assistant" | "recipient", text: string, start = 0, end = 1000) => call.transcript(role, text, start, end, () => {});
   const end = (recipientQuote = "Yes.", closingQuote = farewell) => invoke("end_call", {
-    reason: "objective_resolved", closingQuote, recipientQuote, noActionRequired: null
+    reason: "objective_resolved", closingQuote, ...(!liveOwned?{recipientQuote,noActionRequired:null}:{})
   });
   const observe = (proposal: LiveAppointmentCandidate | null = candidate, action?: NativeAppointmentAction) => invoke("record_appointment_result", {
     actionId: action?.id ?? null, revision: action?.revision ?? null, proposal, outcome: "confirmed", observedThroughEpoch: null, assistantQuote: question, recipientQuote: "Yes."
   });
-  return {...h, live, twilio, call, hangup, descriptor, invoke, transcript, end, observe, release};
+  return {...h, live, twilio, call, hangup, descriptor, logger, invoke, transcript, end, observe, release};
 }
 type Harness = Awaited<ReturnType<typeof fixture>>;
 async function drain(h: Harness) {
@@ -62,7 +65,7 @@ async function reviewReply(h: Harness, id: string, end?: {recipientQuote: string
   expect(command).toBeTruthy();
   h.live.receive({type: "response.event", client_event_id: command.event_id, event: {type: "response.created", response: {id}}});
   if (end) h.live.receive({type: "response.event", event: {type: "response.output_item.done", response_id: id,
-    item: {type: "function_call", call_id: id + "-end", name: "end_call", arguments: JSON.stringify({reason: "objective_resolved", noActionRequired: null, ...end})}}});
+    item: {type: "function_call", call_id: id + "-end", name: "end_call", arguments: JSON.stringify({reason: "objective_resolved", closingQuote:end.closingQuote})}}});
   h.live.receive({type: "response.event", event: {type: "response.completed", response: {id, status: "completed", output: []}}});
   await settle();
 }
@@ -84,7 +87,7 @@ describe("Live-owned appointment lifecycle with protected native closing", () =>
       if (liveOwned) { await drain(h); expect(h.hangup).toHaveBeenCalledTimes(1); }
       else { expect(h.hangup).not.toHaveBeenCalled(); h.call.dispose(); }
       expect(await h.repository.nativeLive.readAction(h.attempt.id)).toBeNull();
-      expect(h.descriptor.mock.calls[0]![2].implementationVersion).toBe(liveOwned ? "live-owned-2026-11-22.1" : "live-plan-only-2026-11-12.2");
+      expect(h.descriptor.mock.calls[0]![2].implementationVersion).toBe(liveOwned ? LIVE_OWNED_CONFIGURATION_VERSION : NATIVE_CONFIGURATION_VERSION);
     }
   });
 
@@ -163,13 +166,45 @@ describe("Live-owned appointment lifecycle with protected native closing", () =>
     expect(h.hangup).not.toHaveBeenCalled();
   });
 
-  it("keeps observed closing and latest-recipient evidence mandatory without an appointment journal", async () => {
+  it("keeps the observed closing and host freshness without asking the backend to copy recipient words", async () => {
     const h = await fixture();
     h.transcript("recipient", "Yes."); h.transcript("assistant", farewell, 1100, 2000); h.call.audio(speech);
     expect(await h.end("Yes.", "Invented goodbye.")).toMatchObject({reason: "closing_quote_not_observed"});
-    h.transcript("recipient", "Wait, the time is wrong.", 2100, 3000);
-    expect(await h.end()).toMatchObject({reason: "latest_recipient_evidence_required"});
-    await vi.advanceTimersByTimeAsync(1001); expect(h.hangup).not.toHaveBeenCalled();
+    h.transcript("recipient", "Thank you, goodbye.", 2100, 3000);
+    expect(await h.call.tool({name:"end_call",arguments:JSON.stringify({reason:"objective_resolved",closingQuote:farewell})},()=>false))
+      .toMatchObject({reason:"stale_request"});
+    expect(await h.end()).toMatchObject({ok:true});
+    await drain(h);expect(h.hangup).toHaveBeenCalledOnce();
+  });
+  it.each(["delayed","failed"] as const)("drains the spoken farewell while terminal audit persistence is %s",async mode=>{
+    const h=await fixture(),save=h.repository.recordTerminalDecision.bind(h.repository);
+    let resume!:()=>void;const barrier=new Promise<void>(resolve=>{resume=resolve;});h.release.push(resume);
+    const persistence=vi.spyOn(h.repository,"recordTerminalDecision").mockImplementation(async decision=>{
+      if(mode==="delayed")await barrier;
+      else throw new Error("private transcript and database details");
+      return save(decision);
+    });
+    h.transcript("recipient","Yes.");h.transcript("assistant",farewell,1100,2000);h.call.audio(speech);
+    expect(await h.end()).toMatchObject({ok:true,state:"closing_requested"});
+    await settle();expect(persistence).toHaveBeenCalledOnce();
+    await drain(h);expect(h.hangup).toHaveBeenCalledOnce();expect(h.twilio.readyState).toBe(3);
+    const store=h.repository.nativeLive as MemoryNativeLiveStore;
+    h.live.receive({type:"session.closed",reason:"close_requested",usage:{seconds:2}});await settle();
+    if(mode==="delayed"){
+      await h.repository.updateStatus(h.brief.id,"completed");
+      expect((await h.repository.getLatestAttempt(h.brief.id))?.endedAt).not.toBeNull();
+      expect(store.traces.get(h.attempt.id)?.some(row=>row.eventType==="trace.manifest")).toBe(false);
+      await vi.advanceTimersByTimeAsync(NATIVE_TRACE_DRAIN_MS+1);await settle();
+      expect(store.traces.get(h.attempt.id)?.filter(row=>row.eventType==="trace.manifest")).toHaveLength(1);
+      resume();await settle();
+      expect((await h.repository.exportCallTextData(h.brief.id)).terminalDecisions).toMatchObject([{callAttemptId:h.attempt.id,reason:"objective_resolved"}]);
+      expect(h.logger.warn).not.toHaveBeenCalledWith(expect.objectContaining({code:"LIVE_TERMINAL_DECISION_WRITE_FAILED"}),expect.any(String));
+    }else{
+      expect(store.traces.get(h.attempt.id)?.some(row=>row.eventType==="closing.decision_persistence_failed")).toBe(true);
+      expect(h.logger.warn).toHaveBeenCalledWith({callAttemptId:h.attempt.id,code:"LIVE_TERMINAL_DECISION_WRITE_FAILED"},"Live closing audit unavailable");
+      expect(JSON.stringify(h.logger.warn.mock.calls)).not.toContain("private transcript");
+    }
+    expect(h.live.sent.some(event=>event.type==="session.thinking.append")).toBe(false);
   });
 
   it("forwards speech and captions while backend work runs and drains only the matching current mark", async () => {
@@ -207,6 +242,43 @@ describe("Live-owned appointment lifecycle with protected native closing", () =>
     await vi.advanceTimersByTimeAsync(1);
     await reviewReply(h, "unknown-farewell", {closingQuote: ending, recipientQuote: "Yes."});
     await drain(h); expect(h.hangup).toHaveBeenCalledTimes(1);
+  });
+  it("does not require an appointment journal in a general candidate closing review",async()=>{
+    const h=await fixture(true,false),ending="That answers the question. Until next time.";
+    h.transcript("recipient","Yes.");h.transcript("assistant",ending,1100,2000);h.call.audio(speech);
+    await vi.advanceTimersByTimeAsync(NATIVE_COMPLETION_TIMING.quietEpisodeMs);
+    const review=h.live.sent.findLast(event=>event.type==="response.item.create"&&event.item.type==="message");
+    expect(review.item.content[0].text).toContain("does not require an appointment journal entry");
+    expect(review.item.content[0].text).not.toContain("latest recipientQuote");
+    expect(review.item.content[0].text).not.toContain("requires confirmed journal state");
+    await reviewReply(h,"general-closing",{closingQuote:ending,recipientQuote:"Yes."});await drain(h);
+    expect(h.hangup).toHaveBeenCalledOnce();
+  });
+  it("ends a rejected backend retry silently while preserving the actual agreement and transcript",async()=>{
+    const h=await fixture();
+    h.live.receive({type:"session.output_transcript.delta",delta:question,start_ms:0,end_ms:1000});
+    h.live.receive({type:"session.input_transcript.delta",delta:"Yes.",start_ms:1100,end_ms:1400});
+    expect(await h.observe()).toMatchObject({ok:true,action:{state:"confirmed"}});
+    h.live.receive({type:"session.output_audio.delta",delta:speech});
+    h.live.receive({type:"session.output_transcript.delta",delta:farewell,start_ms:1500,end_ms:2400});
+    await settle();await vi.advanceTimersByTimeAsync(NATIVE_COMPLETION_TIMING.farewellQuietMs+1);
+    const original=h.live.sent.findLast(event=>event.type==="response.create");expect(original).toBeTruthy();
+    const thinkingCount=h.live.sent.filter(event=>event.type==="session.thinking.append").length;
+    h.live.receive({type:"error",error:{code:"temporary_rejection",client_event_id:original.event_id}});
+    const retry=h.live.sent.findLast(event=>event.type==="response.create");
+    expect(retry.event_id).not.toBe(original.event_id);expect(h.call.closed).toBe(false);
+    h.live.receive({type:"error",error:{code:"temporary_rejection",client_event_id:retry.event_id}});
+    expect(h.call.closed).toBe(true);expect(h.twilio.readyState).toBe(3);
+    const reviewCount=h.live.sent.filter(event=>event.type==="response.create").length;
+    h.live.receive({type:"session.closed",reason:"close_requested",usage:{seconds:2}});await settle();
+    await vi.advanceTimersByTimeAsync(NATIVE_TRACE_DRAIN_MS+1);await settle();
+    expect(h.live.sent.filter(event=>event.type==="session.thinking.append")).toHaveLength(thinkingCount);
+    expect(h.live.sent.filter(event=>event.type==="response.create")).toHaveLength(reviewCount);
+    expect(await h.repository.nativeLive.readAction(h.attempt.id)).toMatchObject({state:"confirmed",observation:{outcome:"confirmed"}});
+    const work=await h.repository.getNativeTranscriptAttemptWork(h.brief.id,h.attempt.id);
+    expect(work.snapshot.transcript.map(segment=>segment.text).join(" ")).toContain(farewell);
+    const trace=(h.repository.nativeLive as MemoryNativeLiveStore).traces.get(h.attempt.id)!;
+    expect(trace.find(row=>row.eventType==="runtime.failure")?.payload).toEqual({type:"runtime.failure",code:"LIVE_COMMAND_REJECTED"});
   });
 
   it("keeps a genuine interrupted question open beyond the old closing deadline", async () => {
@@ -339,16 +411,14 @@ describe("Live-owned appointment lifecycle with protected native closing", () =>
     expect(h.live.sent.some(e => e.item?.call_id === "concurrent-record")).toBe(false);
     h.live.receive({type: "response.event", delegation_id: "concurrent-closing", event: {type: "response.completed",
       response: {id: "concurrent-closing", status: "completed", output: [{type: "function_call", call_id: "concurrent-end",
-        name: "end_call", arguments: JSON.stringify({reason: "objective_resolved", closingQuote: farewell,
-          recipientQuote: "Yes.", noActionRequired: null})}]}}});
+        name: "end_call", arguments: JSON.stringify({reason: "objective_resolved", closingQuote: farewell})}]}}});
     await settle(); expect(decision).toHaveBeenCalledTimes(1);
     returnObservation(); await settle();
     expect(JSON.parse(h.live.sent.find(e => e.item?.call_id === "concurrent-record").item.output)).toMatchObject({ok: true});
-    expect(h.live.sent.some(e => e.item?.call_id === "concurrent-end")).toBe(false);
-    persistDecision(); await settle();
     expect(JSON.parse(h.live.sent.find(e => e.item?.call_id === "concurrent-end").item.output))
       .toMatchObject({ok: true, state: "closing_requested"});
     await drain(h); expect(h.hangup).toHaveBeenCalledTimes(1);
+    persistDecision(); await settle();
   });
 
   it.each(["prepare_appointment", "end_call"])("still rejects stale %s after recipient input changes", async name => {
@@ -359,7 +429,7 @@ describe("Live-owned appointment lifecycle with protected native closing", () =>
     h.live.receive({type: "response.event", delegation_id: "stale", event: {type: "response.created", response: {id: "stale-response"}}});
     h.live.receive({type: "session.input_transcript.delta", delta: " Wait, that time is wrong.", start_ms: 2100, end_ms: 2900});
     const args = name === "prepare_appointment" ? {proposal: candidate, intent: "request"}
-      : {reason: "objective_resolved", closingQuote: farewell, recipientQuote: "Yes.", noActionRequired: null};
+      : {reason: "objective_resolved", closingQuote: farewell};
     h.live.receive({type: "response.event", delegation_id: "stale", event: {type: "response.completed", response: {id: "stale-response", status: "completed",
       output: [{type: "function_call", call_id: "stale-tool", name, arguments: JSON.stringify(args)}]}}});
     await settle();

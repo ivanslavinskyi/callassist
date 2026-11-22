@@ -107,8 +107,6 @@ export class LiveAppointmentObservation {
       }
       if(previous.proposalHash!==identity)return {ok:false,reason:"existing_action_requires_resolution",action:previous,
         instruction:"Use the existing conversation to establish the current arrangement's result before requesting a replacement. Do not repeat an answered question."};
-      if(previous.state==="uncertain"&&parsed.data.intent!=="status_check")return {ok:false,reason:"status_check_required",action:previous,
-        instruction:"The existing arrangement may already be in effect. Reuse an available answer; only clarify its actual status if genuinely unknown. Do not request it again."};
       return {ok:true,action:previous,startsAt:checked.startsAt,persistence:this.persistence,
         instruction:"This candidate is within the mechanical limits. Reuse the existing arrangement and observed result; no duplicate commitment is authorized."};
     }

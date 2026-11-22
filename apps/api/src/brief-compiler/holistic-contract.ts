@@ -33,7 +33,8 @@ export const holisticVerdictJsonSchema = {
   type:"object",properties:{verdict:{type:"string",enum:["accept","revise","clarify"]},message:{type:"string",maxLength:800}},
   required:["verdict","message"],additionalProperties:false
 };
-export function assembleHolisticCandidate(candidate: HolisticCandidate, raw: RawCallBrief, referenceTime: Date) {
+export function assembleHolisticCandidate(candidate: HolisticCandidate, raw: RawCallBrief, referenceTime: Date,
+  options: { allowExpiredAlternatives?: boolean } = {}) {
   const proposal=candidate.appointmentProposal;
   const timeZone=proposal?.timeZone??"Europe/Zurich";
   const native=proposal ? authority.parse({...proposal,version:1,providerScope:"called_recipient",maxAppointments:1,
@@ -42,7 +43,7 @@ export function assembleHolisticCandidate(candidate: HolisticCandidate, raw: Raw
     alternatives:proposal.alternatives.map((a,i)=>({...a,id:`alternative_${i+1}`,
       rules:resolveNativeDateRules(a.rules,timeZone,referenceTime),
       requirements:a.requirements.map((r,j)=>({...r,id:`alternative_${i+1}_requirement_${j+1}`}))}))}) : null;
-  if(native) {
+  if(native && !options.allowExpiredAlternatives) {
     const today=new Intl.DateTimeFormat("en-CA",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"}).format(referenceTime);
     if(native.alternatives.some(a=>a.rules.some(r=>r.endDate!==null&&r.endDate<today)))
       throw new Error("NATIVE_PERIOD_IN_PAST");

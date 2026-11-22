@@ -1,4 +1,4 @@
-import { MATERIAL_PREPARATION_POLICY, RELIABLE_PREPARATION_POLICY } from "@callassist/contracts";
+import { MATERIAL_PREPARATION_POLICY, RELIABLE_PREPARATION_POLICY, AUTONOMOUS_PREPARATION_POLICY } from "@callassist/contracts";
 import { reliablePreparationContract } from "./reliable-preparation-contract";
 import { holisticCandidateSchema, appointmentProposalSchema, HOLISTIC_GENERATION_INSTRUCTIONS,
   HOLISTIC_AUDIT_INSTRUCTIONS } from "./holistic-contract";
@@ -59,6 +59,7 @@ Questions/openings are examples, not a verbatim script. An isolated ambiguous pr
 Return accept for equivalent complete execution meaning, preferably with an empty message. Return revise for material omissions/additions, role, language, policy or authority errors. Report ALL material findings within 800 characters: the source requirement, the missing/conflicting execution meaning and its practical consequence. For structural defects you may name an existing field and the required semantic correction (for example a separate fallback in alternatives, not prose in requirements). Avoid editorial preferences, unused facts, speculative issues, source proof lists and rewritten plans. Return clarify only for indispensable missing permission/information the call cannot resolve; the message is one focused question in the source user's language.`;
 
 export function holisticPreparationContract(policy: string, locale?: string) {
+  if (policy === AUTONOMOUS_PREPARATION_POLICY) return reliablePreparationContract(locale, true);
   if (policy === RELIABLE_PREPARATION_POLICY) return reliablePreparationContract(locale);
   return policy === MATERIAL_PREPARATION_POLICY
     ? { candidateSchema: materialCandidateSchema, generation: MATERIAL_GENERATION_INSTRUCTIONS, audit: MATERIAL_AUDIT_INSTRUCTIONS, auditSourceLanguage: true }

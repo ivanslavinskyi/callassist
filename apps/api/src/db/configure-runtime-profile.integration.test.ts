@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { defaultPreparationCapacity, defaultPreparationRuntimePolicy, normalizeCreateCallBriefInput } from "@callassist/contracts";
+import { AUTONOMOUS_PREPARATION_POLICY, defaultPreparationCapacity, defaultPreparationRuntimePolicy, normalizeCreateCallBriefInput } from "@callassist/contracts";
 import { DeterministicBriefCompiler } from "../brief-compiler/brief-compiler";
 import { originalPlanReview } from "../test-helpers/original-plan-review";
 import { hasValidCompilationSnapshotHash } from "../brief-compiler/compilation-integrity";
@@ -93,6 +93,22 @@ it("refuses a policy transition while preparation work remains queued", async ()
   } finally {
     await sql`UPDATE call_preparation_requests SET status='cancelled',input_ciphertext=NULL,completed_at=now() WHERE id=${id}`;
   }
+});
+
+it("activates autonomous preparation only for future work and restores the baseline policy", async () => {
+  await configureRuntimeProfile(["--apply"], env);
+  const baseline = await settings(), oldId = await request("cancelled");
+  const [pinned] = await sql`SELECT runtime_policy FROM call_preparation_requests WHERE id=${oldId}`;
+  const autonomousEnv = { ...env, CALL_RUNTIME_PROFILE: "native_v2_autonomy" };
+  expect(await configureRuntimeProfile(["--check"], autonomousEnv)).toMatchObject({ ready: false, changed: false });
+  expect(await configureRuntimeProfile(["--apply"], autonomousEnv)).toMatchObject({ ready: true, changed: true });
+  expect((await settings()).policy).toEqual({ ...baseline.policy, revision: baseline.policy.revision + 1, promptVersion: AUTONOMOUS_PREPARATION_POLICY });
+  expect((await sql`SELECT runtime_policy FROM call_preparation_requests WHERE id=${oldId}`)[0]).toEqual(pinned);
+  const newId = await request("cancelled");
+  expect((await sql`SELECT runtime_policy FROM call_preparation_requests WHERE id=${newId}`)[0]!.runtime_policy.promptVersion).toBe(AUTONOMOUS_PREPARATION_POLICY);
+  expect(await configureRuntimeProfile(["--apply"], env)).toMatchObject({ ready: true, changed: true });
+  expect((await settings()).policy.promptVersion).toBe(baseline.policy.promptVersion);
+  expect((await sql`SELECT runtime_policy FROM call_preparation_requests WHERE id=${newId}`)[0]!.runtime_policy.promptVersion).toBe(AUTONOMOUS_PREPARATION_POLICY);
 });
 
 it("refuses a transition during an active call and preserves its approval", async () => {

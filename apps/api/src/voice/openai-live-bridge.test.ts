@@ -144,6 +144,26 @@ describe("native Live protocol and full duplex", () => {
     }) });
     expect(JSON.stringify(h.context.telemetry.mock.calls)).not.toContain("private provider data");
   });
+  it.each([false, true])("fails immediately on Responses configuration rejection after session.started=%s", async ready => {
+    const h = await harness(false, ready);
+    const rejected = ready ? null : expect(h.started).rejects.toThrow("LIVE_START_FAILED");
+    const start = h.socket.sent.find(event => event.type === "session.start");
+    h.socket.receive({ type: "error", event_id: "invalid-responses", error: {
+      type: "invalid_request_error", code: "responses_validation_failed", param: "session.delegation.responses",
+      client_event_id: start.event_id, message: "Invalid schema containing private configuration"
+    } });
+    if (rejected) await rejected;
+    expect(h.socket.readyState).toBe(3);
+    expect(h.context.fail).toHaveBeenCalledTimes(ready ? 1 : 0);
+    expect(h.socket.sent.filter(event => event.type === "session.start")).toHaveLength(1);
+    expect(h.socket.sent.some(event => ["response.create", "session.thinking.append"].includes(event.type))).toBe(false);
+    h.socket.receive({ type: "session.output_audio.delta", delta: speech });
+    expect(h.context.sendAudio).not.toHaveBeenCalled();
+    expect(h.context.telemetry).toHaveBeenCalledWith(expect.any(String), { name: "realtime.error", metadata: expect.objectContaining({
+      disposition: "fatal", code: "responses_validation_failed", param: "session.delegation.responses", clientEventId: start.event_id
+    }) });
+    expect(JSON.stringify(h.context.telemetry.mock.calls)).not.toContain("private configuration");
+  });
   it("retries one rejected command and fails only when the retry is also rejected", async () => {
     const h = await harness();
     h.runtime.instruct("Listen.");

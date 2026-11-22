@@ -87,6 +87,14 @@ describe("Live-owned appointment observations",()=>{
     expect(await h.result({observedThroughEpoch:2})).toMatchObject({ok:true,action:{state:"confirmed",observation:{current:true,observedThroughEpoch:2}}});
     await h.call.settled();
   });
+  it("reuses a checked candidate after stale observation without a status-check ritual or result promotion",async()=>{
+    const h=await fixture();await h.prepare();h.call.transcript("recipient","Yes",0,200,1);h.call.transcript("recipient","Thank you",300,500,2);
+    await h.result({observedThroughEpoch:1});const previous=structuredClone(h.call.action);
+    expect(previous).toMatchObject({state:"uncertain",observation:{current:false,outcome:"confirmed"}});
+    expect(await h.prepare()).toMatchObject({ok:true,action:previous});expect(h.call.action).toEqual(previous);
+    expect(await h.prepare({...candidate,startTime:"16:00"})).toMatchObject({reason:"existing_action_requires_resolution"});
+    await h.call.settled();
+  });
   it("revokes fast-closing freshness on new input without rewriting the semantic observation",async()=>{
     const h=await fixture();h.call.transcript("recipient","Yes",0,200,1);await h.result();expect(h.call.observationCurrent).toBe(true);
     h.call.transcript("recipient","Wait",1000,1200,2);expect(h.call.observationCurrent).toBe(false);
@@ -152,7 +160,9 @@ describe("Live-owned appointment observations",()=>{
     const h=await fixture();await h.prepare();h.call.transcript("recipient","No",0,200,1);await h.result({outcome:"declined",recipientQuote:"No"});
     const old=h.call.action!.id;await h.prepare({...candidate,startTime:"16:00"});expect(h.call.action!.id).not.toBe(old);
     await h.call.settled();const recovered=new LiveAppointmentObservation(nativeAuthority,h.ports);await recovered.restore();await recovered.settled();
-    expect(recovered.action?.state).toBe("uncertain");expect(await recovered.tool("prepare_appointment",{proposal:{...candidate,startTime:"16:00"},intent:"request"},()=>true)).toMatchObject({reason:"status_check_required"});
+    const restored=structuredClone(recovered.action);
+    expect(restored?.state).toBe("uncertain");expect(await recovered.tool("prepare_appointment",{proposal:{...candidate,startTime:"16:00"},intent:"request"},()=>true)).toMatchObject({ok:true,action:restored});
+    expect(recovered.action).toEqual(restored);
   });
   it("keeps a new capture's epochs independent of a prior capture",async()=>{
     const h=await fixture();h.call.transcript("recipient","Yes",0,200,100);await h.result();await h.call.settled();

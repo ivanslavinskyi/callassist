@@ -40,6 +40,6 @@ export function ConversationAppointmentResult({result,locale}:{result:NonNullabl
 }
 
 export function CallAppointmentResult({summary,generatorVersion,action,attemptId,locale}:{summary:CallSummaryPayload|null;generatorVersion?:string;action?:NativeAppointmentAction|null;attemptId:string|null;locale:UiLocale}){
- if(summary && generatorVersion?.startsWith("summary-v9:"))return summary.appointmentResult?<ConversationAppointmentResult result={summary.appointmentResult} locale={locale}/>:null;
+ if(summary && /^summary-v(?:9|10):/.test(generatorVersion??""))return summary.appointmentResult?<ConversationAppointmentResult result={summary.appointmentResult} locale={locale}/>:null;
  return action && action.callAttemptId===attemptId?<NativeAppointmentResult action={action} locale={locale}/>:null;
 }

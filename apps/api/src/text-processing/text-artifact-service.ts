@@ -86,11 +86,15 @@ export class TextArtifactService {
         throw new CallRepositoryError("TEXT_ARTIFACT_STALE");
       return this.requestPlanReview(callId, { ...source, targetLanguage: artifact.targetLanguage });
     }
+    // The new narrative policy gets a new identity; failed v9 evidence stays pinned.
+    if (artifact.kind === "call_summary" && artifact.status === "failed" && artifact.generatorVersion.startsWith("summary-v9:") &&
+        textGeneratorVersion(this.processor, "call_summary").startsWith("summary-v10:") && artifact.transcriptRevisionId)
+      return this.requestTranscriptArtifact(callId, "call_summary", {sourceRevisionId:artifact.transcriptRevisionId,targetLanguage:artifact.targetLanguage});
     // The new native narrative policy fixes a known v6 generation failure.
     // Create a new artifact; keep failed evidence and queued v6 work immutable.
     if (artifact.kind === "call_summary" && artifact.status === "failed" && /^summary-v[67]:/.test(artifact.generatorVersion) &&
         (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) &&
-        /^summary-v[89]:/.test(textGeneratorVersion(this.processor, "call_summary")) && artifact.transcriptRevisionId)
+        /^summary-v(?:[89]|10):/.test(textGeneratorVersion(this.processor, "call_summary")) && artifact.transcriptRevisionId)
       return this.requestTranscriptArtifact(callId, "call_summary", {sourceRevisionId:artifact.transcriptRevisionId,targetLanguage:artifact.targetLanguage});
     const snapshot = await this.repository.get(callId);
     if (!snapshot) throw new CallRepositoryError("CALL_NOT_FOUND");
@@ -140,7 +144,7 @@ export class TextArtifactService {
         }
         this.#assertDirection(artifact.kind, sourceLanguage, artifact.targetLanguage);
         const output = await this.processor.process(input, {
-          maxProviderRequests: input.kind === "call_summary" && ["native-summary-v2","native-summary-v3"].includes(input.nativeFormat??"") ? 2 : 1,
+          maxProviderRequests: input.kind === "call_summary" && input.narrativeValidation !== "references" && ["native-summary-v2","native-summary-v3"].includes(input.nativeFormat??"") ? 2 : 1,
           signal: baseLease.signal, profile: policy?.review,
           ...(legacyReviewGenerator(artifact.generatorVersion,expectedGenerator,artifact.kind) ? {legacyReviewValidation:true} : {}),
           beforeProviderRequest: (request) => {
@@ -166,7 +170,8 @@ export class TextArtifactService {
       for (const [index, input] of inputs.entries()) {
         outputs.push(await runInput(input, index, requestLimit));
       }
-      let payload = combinePayloads(artifact.kind, outputs, artifact.targetLanguage);
+      let payload = combinePayloads(artifact.kind, outputs, artifact.targetLanguage,
+        artifact.generatorVersion.startsWith("summary-v10:") ? "references" : undefined);
       if (needsCompaction && inputs[0]?.kind === "call_summary") {
         const extraction = callSummaryPayloadSchema.parse(payload);
         const allSegments = inputs.flatMap(input => input.kind === "call_summary" ? input.segments : []);
@@ -218,16 +223,27 @@ export class TextArtifactService {
       throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");
     // These are committed original segments retrieved from storage, never a claim
     // taken from the brief, recipient speech or a model/tool authorization.
-    const inputs = chunkBySize(source.segments).map(segments => ({ ...summaryInput(compilation, segments, artifact.targetLanguage),
-      ...(artifact.generatorVersion.startsWith("summary-v9:") ? {assessmentBasis: "conversation" as const} : {}),
+    const makeInput = (segments: typeof source.segments) => ({ ...summaryInput(compilation, segments, artifact.targetLanguage),
+      ...(/^summary-v(?:9|10):/.test(artifact.generatorVersion) ? {assessmentBasis: "conversation" as const} : {}),
+      ...(artifact.generatorVersion.startsWith("summary-v10:") ? {narrativeValidation: "references" as const} : {}),
       ...(artifact.sourceContext ? { sourceContext: assertSummaryContext(artifact) } : {}),
-      ...(/^summary-v[6789]:/.test(artifact.generatorVersion) && (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) && (/^summary-v[89]:/.test(artifact.generatorVersion)||artifact.sourceContext.nativeAppointmentAuthorization)
-        ? { nativeFormat: /^summary-v[89]:/.test(artifact.generatorVersion)?"native-summary-v3" as const:artifact.generatorVersion.startsWith("summary-v7:") ? "native-summary-v2" as const : "native-summary-v1" as const, nativeTaskSources: {
+      ...(/^summary-v(?:[6789]|10):/.test(artifact.generatorVersion) && (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) && (/^summary-v(?:[89]|10):/.test(artifact.generatorVersion)||artifact.sourceContext.nativeAppointmentAuthorization)
+        ? { nativeFormat: /^summary-v(?:[89]|10):/.test(artifact.generatorVersion)?"native-summary-v3" as const:artifact.generatorVersion.startsWith("summary-v7:") ? "native-summary-v2" as const : "native-summary-v1" as const, nativeTaskSources: {
           objective: compilation.rawBrief.objective, context: compilation.rawBrief.context,
           allowedFacts: compilation.rawBrief.allowedFacts, clarificationAnswers: compilation.rawBrief.clarificationAnswers,
-          ...(/^summary-v[89]:/.test(artifact.generatorVersion)?{deliveryInstruction:compilation.rawBrief.deliveryInstruction}:{})
+          ...(/^summary-v(?:[89]|10):/.test(artifact.generatorVersion)?{deliveryInstruction:compilation.rawBrief.deliveryInstruction}:{})
         } } : {}),
-      applicationFacts: { transcriptPersisted: true as const, resultHandling: compilation.compiledBrief!.resultHandling } }));
+      applicationFacts: { transcriptPersisted: true as const, resultHandling: compilation.compiledBrief!.resultHandling } });
+    if (artifact.generatorVersion.startsWith("summary-v10:") && source.segments.length <= 1000) {
+      const whole = makeInput(source.segments);
+      try {
+        validateTextProcessingInput(whole);
+        return [await this.#assessmentInput(artifact, whole)];
+      } catch (error) {
+        if (!(error instanceof TextProcessingError) || error.code !== "TEXT_INPUT_TOO_LARGE") throw error;
+      }
+    }
+    const inputs = chunkBySize(source.segments).map(makeInput);
     return inputs.length === 1 ? [await this.#assessmentInput(artifact, inputs[0]!)] : inputs;
   }
 
@@ -264,9 +280,10 @@ export class TextArtifactService {
     return matching.find(item => item.generatorVersion === generatorVersion) ??
       matching.find(item => compatibleTextGeneratorVersion(item.generatorVersion, generatorVersion, kind) &&
         !(item.status === "failed" && legacyReviewGenerator(item.generatorVersion,generatorVersion,kind)) &&
+        !(item.status === "failed" && item.generatorVersion.startsWith("summary-v9:") && generatorVersion.startsWith("summary-v10:")) &&
         !((item.sourceContext?.version === 2 || item.sourceContext?.version === 3) && (
-          (item.sourceContext.nativeAppointmentAuthorization&&/^summary-v[6789]:/.test(generatorVersion) && /^summary-v[45]:/.test(item.generatorVersion)) ||
-          (/^summary-v[89]:/.test(generatorVersion) && /^summary-v[67]:/.test(item.generatorVersion) && item.status === "failed"))));
+          (item.sourceContext.nativeAppointmentAuthorization&&/^summary-v(?:[6789]|10):/.test(generatorVersion) && /^summary-v[45]:/.test(item.generatorVersion)) ||
+          (/^summary-v(?:[89]|10):/.test(generatorVersion) && /^summary-v[67]:/.test(item.generatorVersion) && item.status === "failed"))));
   }
   #assertDirection(kind: TextArtifactKind, sourceLanguage: string, targetLanguage: TextLanguage) {
     if (!this.capabilities.enabled) throw new TextArtifactServiceError("TEXT_GENERATION_DISABLED");
@@ -301,7 +318,7 @@ function parsePayload(kind: TextArtifactKind, payload: unknown): TextProcessingP
   return kind === "call_summary" ? callSummaryPayloadSchema.parse(payload) : kind === "transcript_translation" ? transcriptTranslationPayloadSchema.parse(payload) : planReviewPayloadSchema.parse(payload);
 }
 
-export function combinePayloads(kind: TextArtifactKind, outputs: TextProcessingPayload[], language: TextLanguage): TextProcessingPayload {
+export function combinePayloads(kind: TextArtifactKind, outputs: TextProcessingPayload[], language: TextLanguage, narrativeValidation?: "references"): TextProcessingPayload {
   if (kind === "plan_review" || kind === "clarification_review") return { fields: outputs.flatMap((output) => (output as PlanReviewPayload).fields) };
   if (kind === "transcript_translation") {
     const segments = outputs.flatMap((output) => transcriptTranslationPayloadSchema.parse(output).segments);
@@ -314,6 +331,12 @@ export function combinePayloads(kind: TextArtifactKind, outputs: TextProcessingP
     const candidates = summaries.map(summary => summary.findings[index]);
     if (candidates.some(finding => !finding || finding.id !== first.id)) throw new TextProcessingError("TEXT_RESPONSE_INVALID");
     const present = candidates as CallSummaryPayload["findings"];
+    if (narrativeValidation === "references") {
+      // Separate partial observations cannot establish a whole-call verdict.
+      // Preserve their prose; wording differences are not contradictions.
+      return { ...first, text: [...new Set(present.map(finding => finding.text))].join("\n").slice(0, 4000), certainty: "unknown" as const,
+        sourceSegmentIds: [...new Set(present.flatMap(finding => finding.sourceSegmentIds))].slice(0, 30) };
+    }
     const reported = present.filter(finding => finding.certainty !== "unknown");
     const unique = new Set(reported.map(finding => `${finding.certainty}:${finding.text.trim()}`));
     if (unique.size === 1 && !present.some(finding => finding.certainty === "unknown" && finding.sourceSegmentIds.length)) {
@@ -326,7 +349,7 @@ export function combinePayloads(kind: TextArtifactKind, outputs: TextProcessingP
     return { ...first, text: uncertaintyText(language, first.text), certainty: "unknown" as const,
       sourceSegmentIds: [...new Set(present.flatMap(finding => finding.sourceSegmentIds))].slice(0, 30) };
   });
-  const unresolvedAnswers = findings.some((finding, index) => finding.certainty === "unknown" && summaries.some(summary => summary.findings[index]?.certainty !== "unknown"));
+  const unresolvedAnswers = narrativeValidation !== "references" && findings.some((finding, index) => finding.certainty === "unknown" && summaries.some(summary => summary.findings[index]?.certainty !== "unknown"));
   const mergedSteps = new Map<string, CallSummaryPayload["nextSteps"][number]>();
   for (const step of summaries.flatMap((summary) => summary.nextSteps)) {
     const prior = mergedSteps.get(step.text.trim());
@@ -335,10 +358,10 @@ export function combinePayloads(kind: TextArtifactKind, outputs: TextProcessingP
   // Keep cited steps where the chunk answers agree; conflicting evidence stays explicitly unresolved.
   const modern = summaries.every(summary => summary.schemaVersion === 3);
   const native = summaries.find(s => s.appointmentExtraction?.nativeOutcome)?.appointmentExtraction?.nativeOutcome;
-  return { schemaVersion: modern ? 3 : 2, overview: [], findings, nextSteps: unresolvedAnswers ? [] : [...mergedSteps.values()].slice(0, 30),
+  return { schemaVersion: modern ? 3 : 2, overview: [], findings, nextSteps: narrativeValidation === "references" || unresolvedAnswers ? [] : [...mergedSteps.values()].slice(0, 30),
     ...(modern ? { appointmentExtraction: { candidates: [], conditions: [], ...(native ? { nativeOutcome: {
       operation: native.operation, disposition: "unconfirmed" as const, candidateId: null, previousAppointmentReleased: null, sourceSegmentIds: []
-    } } : {}) }, unresolvedDetails: [
+    } } : {}) }, unresolvedDetails: narrativeValidation === "references" ? [] : [
       ...summaries.flatMap(s => s.unresolvedDetails ?? []),
       ...(unresolvedAnswers ? [{ checkId: findings[0]!.id, reason: "conversation_evidence" as const, text: uncertaintyText(language, "…") }] : [])
     ].slice(0, 30) } : {}),

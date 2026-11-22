@@ -37,20 +37,35 @@ describe("Live owned conversation prompt boundary", () => {
       expect(candidate.instructions.length).toBeLessThanOrEqual(16_384);
       const toolNames = (candidate.tools as Array<{name: string}>).map(tool => tool.name);
       expect(toolNames).toEqual(["end_call", "stop_and_discard", "prepare_appointment", "record_appointment_result"]);
+      // Provider boundary: Zod's discriminatedUnion emitted oneOf and disabled
+      // the entire Responses backend, including end_call, in the real call.
+      for (const tool of candidate.tools as Array<{strict: boolean; parameters: Record<string, unknown>}>) {
+        expect(tool.strict).toBe(true);
+        expect(tool.parameters.type).toBe("object");
+        expect(JSON.stringify(tool.parameters)).not.toMatch(/"(?:oneOf|allOf|not|if|then|else)":/);
+      }
+      const prepare = candidate.tools?.find((tool: any) => tool.name === "prepare_appointment") as any;
+      expect(prepare.parameters.properties.proposal.properties.totalPrice.anyOf.map((price: any) => price.properties.kind.const))
+        .toEqual(["unknown", "free", "amount"]);
       const end = candidate.tools?.find((tool: any) => tool.name === "end_call") as any;
       const stableEnd = stable.tools?.find((tool: any) => tool.name === "end_call") as any;
-      expect(end).toEqual({ ...stableEnd, parameters: { ...stableEnd.parameters,
-        properties: { ...stableEnd.parameters.properties, noActionRequired: {type: "null"} } } });
-      expect(candidate.backendInstructions).toContain("always set noActionRequired to null");
+      expect(end.parameters).toEqual({ ...stableEnd.parameters, required:["reason","closingQuote"],
+        properties:{reason:stableEnd.parameters.properties.reason,closingQuote:stableEnd.parameters.properties.closingQuote} });
+      expect(candidate.backendInstructions).not.toContain("noActionRequired");
+      expect(candidate.backendInstructions).not.toContain("recipientQuote is the latest recipient reply");
     } finally { await h.service.close(); }
   });
 
-  it("leaves general task instructions and tools identical while pinning the selected orchestration", async () => {
+  it("leaves general conversation and full startup context identical while simplifying the closing tool", async () => {
     const h = await approvedPlanOnlyCall();
     try {
       const stable = nativeV2Session(h.snapshot);
       const candidate = nativeV2Session(h.snapshot, { orchestration: "live_owned" });
-      expect(candidate).toEqual({ ...stable, orchestration: "live_owned" });
+      expect(candidate.instructions).toBe(stable.instructions);
+      expect(candidate.input).toEqual(stable.input);
+      expect(candidate.opening).toBe(stable.opening);
+      expect((candidate.tools![0] as any).parameters.required).toEqual(["reason","closingQuote"]);
+      expect(candidate.tools!.slice(1)).toEqual(stable.tools!.slice(1));
       const stableIdentity = nativeConfigurationIdentity(stable);
       const candidateIdentity = nativeConfigurationIdentity(candidate);
       expect(stableIdentity.version).toBe(NATIVE_CONFIGURATION_VERSION);

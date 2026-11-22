@@ -98,7 +98,8 @@ export class PostgresCallAssessmentStore {
     const compilation = callCompilationSchema.parse(decryptJson(source.compilation_ciphertext,this.key));
     if (!revision.callAttemptId || !compilation.compiledBrief || !source.consent) throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");
     let decision;
-    try { decision = validateFinalAssessment(artifact.payload.assessment, revision.segments, compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`)); }
+    try { decision = validateFinalAssessment(artifact.payload.assessment, revision.segments, compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`),
+      artifact.generatorVersion.startsWith("summary-v10:") ? "source_references" : undefined); }
     catch { throw new CallRepositoryError("TEXT_ARTIFACT_INVALID"); }
     const evaluatorVersion = `${assessmentVersion}:${artifact.generatorVersion}`;
     // An explicit new generator/context yields an immutable display revision.

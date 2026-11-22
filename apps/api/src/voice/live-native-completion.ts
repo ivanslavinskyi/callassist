@@ -16,6 +16,7 @@ If a substantive answer or required result is still missing, return no tool call
 export const LIVE_OWNED_CLOSING_REVIEW = NATIVE_CLOSING_REVIEW
   .replace("current action state", "current conversation observations")
   .replace("Reuse recorded results", "Reuse observed results")
+  .replace("closingQuote and the latest recipientQuote", "closingQuote based on the latest conversation")
   .replace("objective_resolved still requires confirmed journal state or the existing validated no-action branch", "objective_resolved reflects the approved task's observed outcome, including an applicable no-action branch; it does not require an appointment journal entry or a completed internal save");
 
 export const NATIVE_INTERRUPTED_CLOSING_REVIEW = `A previously accepted end_call was suspended by new recipient transcript fragments. Its old playback marks cannot disconnect. Interpret the complete latest conversation, not a fragment as a whole request. The previous observed farewell remains usable.

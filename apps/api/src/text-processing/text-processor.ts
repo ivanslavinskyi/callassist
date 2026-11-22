@@ -15,7 +15,7 @@ import { OpenAITextProcessor } from "./openai-text-processor";
 
 export const TEXT_PROCESSOR_VERSION = "text-processing-v2";
 export const REVIEW_PROCESSOR_VERSION = "review-translation-v1";
-export const SUMMARY_PROCESSOR_VERSION = "summary-v9";
+export const SUMMARY_PROCESSOR_VERSION = "summary-v10";
 export const MAX_TEXT_PROCESSING_SOURCE_CHARACTERS = 60_000;
 
 export type TextProcessingInput = (
@@ -26,6 +26,7 @@ export type TextProcessingInput = (
       context: { objective: string; taskType: string; recipient: string; representedPerson: string };
       sourceContext?: SummarySourceContext;
       assessmentBasis?: "conversation";
+      narrativeValidation?: "references";
       nativeFormat?: "native-summary-v1" | "native-summary-v2" | "native-summary-v3";
       nativeTaskSources?: Pick<CallCompilation["rawBrief"], "objective" | "context" | "allowedFacts" | "clarificationAnswers"> & {deliveryInstruction?:string};
       extraction?: CallSummaryPayload;
@@ -94,8 +95,8 @@ export function legacyReviewGenerator(actual: string, expected: string, kind: Te
 export function compatibleTextGeneratorVersion(actual: string, expected: string, kind: TextArtifactKind): boolean {
   if (actual === expected) return true;
   if (legacyReviewGenerator(actual, expected, kind)) return true;
-  const previous = /^summary-v([45678]):(grounded-v3:.+)$/.exec(actual);
-  const current = /^summary-v([56789]):(grounded-v3:.+)$/.exec(expected);
+  const previous = /^summary-v([456789]):(grounded-v3:.+)$/.exec(actual);
+  const current = /^summary-v([56789]|10):(grounded-v3:.+)$/.exec(expected);
   return kind === "call_summary" && !!previous && !!current && Number(previous[1]) < Number(current[1]) && previous[2] === current[2];
 }
 

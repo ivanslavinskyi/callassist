@@ -29,6 +29,7 @@ export class NativeLiveV2Call implements LiveLifecycle {
   #decision: TerminalDecision | null=null; #discarding=false; #hangup=false;
   #idle: ReturnType<typeof setTimeout> | undefined; #maximum: ReturnType<typeof setTimeout> | undefined;
   #traceCloseTimer: ReturnType<typeof setTimeout> | undefined;
+  #terminalWrites:Promise<void>=Promise.resolve();
   #incomplete=false; #speaking=false; #answering: ReturnType<typeof setInterval> | undefined;
   #appointment: NativeAppointmentCall | LiveAppointmentObservation | undefined;
   #admitting=false; #earlyAudio:string[]=[]; #earlyAudioBytes=0;
@@ -83,7 +84,11 @@ export class NativeLiveV2Call implements LiveLifecycle {
       isClosing:()=>this.closing.active,
       trace:(direction,event)=>{
         this.#trace?.event(direction,event);
-        if(event.type==="session.closed") {clearTimeout(this.#traceCloseTimer);void this.#trace?.close();}
+        if(event.type==="session.closed") {
+          if(this.#liveOwned)void this.#terminalWrites.then(()=>{clearTimeout(this.#traceCloseTimer);return this.#trace?.close();})
+            .catch(()=>this.options.logger?.warn({callAttemptId:attempt.id,code:"LIVE_TRACE_WRITE_FAILED"},"Live trace unavailable"));
+          else{clearTimeout(this.#traceCloseTimer);void this.#trace?.close();}
+        }
       },
       telemetry:(key,payload)=>{ void this.options.service.recordTelemetry(snapshot.brief.id,{callAttemptId:attempt.id,idempotencyKey:key,payload})
         .catch(()=>this.options.logger?.warn({callAttemptId:attempt.id},"Live lifecycle telemetry unavailable")); },
@@ -181,7 +186,7 @@ export class NativeLiveV2Call implements LiveLifecycle {
       if(!fast&&!confirmed&&(this.#closingReviewedContext===reviewContext||this.#farewellReviewedContext===reviewContext))return;
       delay=fast?NATIVE_COMPLETION_TIMING.farewellQuietMs:confirmed?NATIVE_COMPLETION_TIMING.actionBoundaryMs:NATIVE_COMPLETION_TIMING.quietEpisodeMs;
       this.#completionCandidate={...common,kind:"closing",farewell:fast,actionBoundary:confirmed?boundary:undefined,
-        reason:this.#suspendedClosing?"interrupted_accepted_closing":fast?"farewell_without_end_call":confirmed?"confirmed_action_without_end_call":"quiet_episode_without_end_call",content:this.#suspendedClosing?NATIVE_INTERRUPTED_CLOSING_REVIEW:this.#liveOwned&&this.#appointment?LIVE_OWNED_CLOSING_REVIEW:NATIVE_CLOSING_REVIEW};
+        reason:this.#suspendedClosing?"interrupted_accepted_closing":fast?"farewell_without_end_call":confirmed?"confirmed_action_without_end_call":"quiet_episode_without_end_call",content:this.#suspendedClosing?NATIVE_INTERRUPTED_CLOSING_REVIEW:this.#liveOwned?LIVE_OWNED_CLOSING_REVIEW:NATIVE_CLOSING_REVIEW};
     }else return;
     // Speech resets the timer; backend completion wakes a due check without polling.
     this.#completionReminder=setTimeout(()=>{this.#completionReady=true;this.#flushCompletionReview();},delay);
@@ -206,6 +211,7 @@ export class NativeLiveV2Call implements LiveLifecycle {
       reason:candidate.reason,inputRevision:this.#inputRevision,profile:this.#session?.profile});
   }
   attach(socket:WebSocket,initial?:RawData) {
+    if(this.#closed){socket.close();return;}
     this.#socket=socket;
     socket.on("message",data=>{void this.#message(data).catch(()=>this.#fail("LIVE_MEDIA_ADMISSION_FAILED"));});
     socket.on("close",()=>this.#close("socket_closed"));socket.on("error",()=>this.#close("socket_closed"));
@@ -331,7 +337,7 @@ export class NativeLiveV2Call implements LiveLifecycle {
       return this.#appointment.tool(call.name,args,current);
     }
     if(call.name!=="end_call"||Object.keys(args).some(k=>!["reason","closingQuote","recipientQuote","noActionRequired"].includes(k))||!["objective_resolved","cannot_proceed","recipient_requested_end"].includes(String(args.reason)))return{ok:false,reason:"invalid_arguments"};
-    if(!this.#appointment&&args.noActionRequired!=null)
+    if(!this.#liveOwned&&!this.#appointment&&args.noActionRequired!=null)
       return{ok:false,reason:"no_action_required_not_applicable",instruction:"For this general task, retry end_call with noActionRequired: null, preserving the actual closingQuote and latest recipientQuote. This field is only for conditional appointment authority; do not repeat an already spoken closing."};
     // The candidate's observation is immediately available in memory. Closing
     // must not wait for its independent persistence queue.
@@ -354,14 +360,21 @@ export class NativeLiveV2Call implements LiveLifecycle {
     if(!this.#observations.length)return{ok:false,reason:"recipient_evidence_required"};
     if(typeof args.closingQuote!=="string"||args.closingQuote.length>1600||!this.closing.observed(args.closingQuote))
       return{ok:false,reason:"closing_quote_not_observed",observedAssistantTail:this.closing.observedTail,instruction:"Use a literal observed span of the actual concluding speech. The outcome may precede thanks and goodbye. Wait for captions; do not invent a joined quote or repeat a delivered farewell."};
-    if(typeof args.recipientQuote!=="string"||!closingEvidence(args.recipientQuote)||args.recipientQuote.length>1600||
-      !closingEvidence(this.#observations.map(o=>o.text).join("")).endsWith(closingEvidence(args.recipientQuote)))
+    if(!this.#liveOwned&&(typeof args.recipientQuote!=="string"||!closingEvidence(args.recipientQuote)||args.recipientQuote.length>1600||
+      !closingEvidence(this.#observations.map(o=>o.text).join("")).endsWith(closingEvidence(args.recipientQuote))))
       return{ok:false,reason:"latest_recipient_evidence_required",observedRecipientTail:this.#observations.map(o=>o.text).join("").slice(-1600),instruction:"Re-evaluate the latest recipient speech. A reciprocal goodbye permits the same closing quote; a new question requires an answer."};
     if(this.#decision&&this.closing.active)return{ok:true,state:"closing_requested"};
     const inputRevision=this.#inputRevision;
     const decision:TerminalDecision={version:3,callBriefId:context.brief.id,callAttemptId:context.attemptId,snapshotHash:context.snapshot.compilationSnapshotHash,
       revision:++this.#decisionRevision,reason:args.reason as TerminalDecision["reason"],evidence:this.#observations.map(o=>o.id),observations:[...this.#observations],actionState:action?.state==="authorized"?"sending":action?.state==="declined"?null:action?.state??null,locale:context.snapshot.plan.callLocale,...(noActionRequired?{noActionRequired}:{})};
-    await this.options.service.repository.recordTerminalDecision(decision);
+    if(this.#liveOwned){
+      // The decision owns closing immediately. Its audit write shares the
+      // existing bounded trace drain and cannot delay physical playback drain.
+      this.#terminalWrites=this.#terminalWrites.then(()=>this.options.service.repository.recordTerminalDecision(decision)).catch(()=>{
+        this.#trace?.event("host",{type:"closing.decision_persistence_failed",revision:decision.revision});
+        this.options.logger?.warn({callAttemptId:context.attemptId,code:"LIVE_TERMINAL_DECISION_WRITE_FAILED"},"Live closing audit unavailable");
+      });
+    }else await this.options.service.repository.recordTerminalDecision(decision);
     if(!current()||inputRevision!==this.#inputRevision||this.#discarding)return{ok:false,reason:"stale_request"};
     if(!this.closing.request(args.closingQuote))return{ok:false,reason:"closing_quote_not_observed"};
     this.#decision=decision;this.#suspendedClosing=false;this.#interruptedReviewRevision=null;this.#closingRecoveryNotified=false;
@@ -398,10 +411,11 @@ export class NativeLiveV2Call implements LiveLifecycle {
   }
   backendFailed(current?:()=>boolean,code="LIVE_BACKEND_FAILED"){
     if(current&&!current())return;this.#trace?.event("host",{type:"backend.failure",code});
+    // The protocol layer owns retries. Reopening speech cannot repair an
+    // unavailable backend and may expose internal failures to the recipient.
+    if(this.#liveOwned){this.#fail(code);return;}
     if(code.includes("TIMEOUT")||++this.#backendFailures>2){this.#fail(code);return;}
-    this.#live?.thinking(this.#liveOwned&&this.#appointment
-      ?"Backend work failed. Preserve the actual conversation result and existing action authority. An internal failure does not undo a recipient agreement or establish an unconfirmed result. Use a fresh delegation only if still needed; never repeat a commitment or human confirmation to repair internal recording."
-      :"Backend work failed. Do not claim an unrecorded action succeeded. Preserve existing action state; use a fresh delegation only if still needed. Never repeat a commitment blindly.");
+    this.#live?.thinking("Backend work failed. Do not claim an unrecorded action succeeded. Preserve existing action state; use a fresh delegation only if still needed. Never repeat a commitment blindly.");
   }
   transcriptCaptureComplete(){return !this.#incomplete&&!this.#discarding;}
   #fail(code:string){this.#incomplete=true;this.#trace?.event("host",{type:"runtime.failure",code});this.#close("openai_error");}

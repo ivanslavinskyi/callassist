@@ -36,4 +36,16 @@ describe("final assessment evidence boundary",()=>{
     expect(()=>validateFinalAssessment(decision,[...segments].reverse(),["criterion.0"])).toThrow();
     expect(()=>validateFinalAssessment(decision,segments.map(s=>s.id==="a"?{...s,role:"unknown"}:s),["criterion.0"])).toThrow();
   });
+  it("derives a bounded exact quote from a referenced recipient without treating ASR order as meaning",()=>{
+    const altered={...decision,conversation:{...decision.conversation,answerQuote:"A paraphrased answer"}};
+    const evidence=[{...segments[1]!,text:"Pizza, please. ".repeat(80),startSeconds:0,endSeconds:1},{...segments[0]!,startSeconds:2,endSeconds:3}];
+    const bound=validateFinalAssessment(altered,evidence,["criterion.0"],"source_references");
+    expect(bound.conversation.answerQuote).toBe(evidence[0]!.text.slice(0,600));
+    expect(bound.conversation.answerQuote).toHaveLength(600);
+    expect(altered.conversation.answerQuote).toBe("A paraphrased answer");
+    expect(()=>validateFinalAssessment(altered,evidence,["criterion.0"])).toThrow();
+    for(const answerSegmentId of ["missing","q"]) {
+      expect(()=>validateFinalAssessment({...altered,conversation:{...altered.conversation,answerSegmentId}},evidence,["criterion.0"],"source_references")).toThrow();
+    }
+  });
 });

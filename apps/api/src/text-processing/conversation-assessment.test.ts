@@ -1,11 +1,12 @@
 import {randomUUID} from "node:crypto";
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import type {CallSummaryPayload,NativeAppointmentOperation,SummarySourceContext,CallTextArtifact} from "@callassist/contracts";
-import {summarySourceContextSchema} from "@callassist/contracts";
+import {callAssessmentDecisionSchema,summarySourceContextSchema} from "@callassist/contracts";
 import {nativeAuthority,nativeAction} from "../test-helpers/native-appointment";
 import {composeCalendarSummary,assertSummaryArtifactOutput} from "./summary-calendar";
 import {providerTextInput,validateTextProcessingOutput} from "./text-validation";
 import {nativeSummaryInstructions} from "./native-summary";
+import {OpenAITextProcessor} from "./openai-text-processor";
 import type {TextProcessingInput} from "./text-processor";
 import {textPayloadHash} from "../storage/call-text-repository";
 
@@ -27,6 +28,128 @@ function fixture(operation:NativeAppointmentOperation="book") {
  return {context,authority:context.nativeAppointmentAuthorization!,payload,input};
 }
 const project=(f:ReturnType<typeof fixture>,v=version)=>composeCalendarSummary(f.payload,f.context,"en",v);
+
+// Synthetic reproduction of the literal-format failure, not a recovered model
+// response: rejected provider bodies are deliberately not retained in telemetry.
+function naturalNarrativeFixture() {
+ const f=fixture();f.input.narrativeValidation="references";
+ f.input.segments[0]!.text="Can we meet on 16 September 2099 at fifteen hundred for fifteen minutes? Please bring two project outlines.";
+ f.input.segments[1]!.text="Yes. I cannot yet confirm whether the room accommodates twenty people.";
+ f.payload.assessment!.conversation.answerQuote=f.input.segments[1]!.text;
+ Object.assign(f.payload.findings[0]!,{label:"15-minute meeting",text:"Meeting on 16.09.2099 at 15:00 for 15 minutes. Room capacity remains unconfirmed."});
+ f.payload.overview=[{label:"16.09.2099",text:"The meeting at 15:00 was confirmed.",findingIds:["criterion.0"]}];
+ f.payload.nextSteps=[{text:"Bring 2 project outlines.",sourceSegmentIds:["ask"]}];
+ f.payload.unresolvedDetails=[{checkId:"criterion.0",reason:"conversation_evidence",text:"Capacity for 20 people remains unconfirmed."}];
+ return f;
+}
+
+describe("v10 narrative references",()=>{
+ it("renders natural numeric formatting in one request while preserving historical validation",async()=>{
+  const f=naturalNarrativeFixture();
+  const fetchImplementation=vi.fn<typeof fetch>().mockResolvedValue(Response.json({output_text:JSON.stringify(f.payload)}));
+  const output=await new OpenAITextProcessor({apiKey:"test",fetchImplementation}).process(f.input);
+  expect(output).toEqual(f.payload);expect(fetchImplementation).toHaveBeenCalledTimes(1);
+  const request=JSON.parse(String(fetchImplementation.mock.calls[0]![1]!.body));
+  expect(request.input[0].content).toContain("using natural date, time and numeric formatting");
+  expect(request.input[0].content).not.toContain("ONLY if that exact formatting occurs");
+  expect(request.input[0].content).not.toContain("every numeric value or identifier must occur");
+  expect(request.input[0].content).toContain("leave answerQuote empty; the server copies an exact excerpt");
+  delete f.input.narrativeValidation;
+  expect(()=>validateTextProcessingOutput(f.input,f.payload)).toThrow(expect.objectContaining({validationCode:"TEXT_INVALID_GROUNDING",fieldPath:"findings.0"}));
+ });
+ it("allows a task threshold in a label without treating the task as conversation evidence",()=>{
+  const f=fixture();f.input.narrativeValidation="references";
+  f.input.checks[0]!.text="Book only if the price is within the 100-franc limit.";
+  f.input.segments[1]!.text="Yes, the total is ninety francs.";
+  Object.assign(f.payload.findings[0]!,{label:"100-franc limit",text:"The quoted price of 90 francs was within the approved limit."});
+  expect(()=>validateTextProcessingOutput(f.input,f.payload)).not.toThrow();
+  delete f.input.narrativeValidation;
+  expect(()=>validateTextProcessingOutput(f.input,f.payload)).toThrow(expect.objectContaining({validationCode:"TEXT_INVALID_GROUNDING"}));
+ });
+ it.each(["unknown_finding_source","unknown_step_source","missing_known_sources","wrong_check","wrong_overview_reference","invalid_time","missing_recipient","foreign_answer","wrong_answer_role"])("retains structural and evidence checks for %s",problem=>{
+  const f=naturalNarrativeFixture();
+  if(problem==="unknown_finding_source")f.payload.findings[0]!.sourceSegmentIds=["missing"];
+  if(problem==="unknown_step_source")f.payload.nextSteps[0]!.sourceSegmentIds=["missing"];
+  if(problem==="missing_known_sources")f.payload.findings[0]!.sourceSegmentIds=[];
+  if(problem==="wrong_check")f.payload.findings[0]!.id="criterion.missing";
+  if(problem==="wrong_overview_reference")f.payload.overview[0]!.findingIds=["criterion.missing"];
+  if(problem==="invalid_time")f.payload.appointmentExtraction!.candidates[0]!.startTime="25:00";
+  if(problem==="missing_recipient")f.payload.appointmentExtraction!.nativeOutcome!.sourceSegmentIds=["ask"];
+  if(problem==="foreign_answer")f.payload.assessment!.conversation.answerSegmentId="foreign";
+  if(problem==="wrong_answer_role")f.payload.assessment!.conversation.answerSegmentId="ask";
+  expect(()=>validateTextProcessingOutput(f.input,f.payload)).toThrow();
+ });
+ it("binds the assessment to speaker references and supplies the exact source quote despite ASR order",()=>{
+  const f=fixture();f.input.narrativeValidation="references";
+  f.input.segments=[{...f.input.segments[1]!,text:"Yes, the proposed time works.",startSeconds:0,endSeconds:1},
+    {...f.input.segments[0]!,startSeconds:2,endSeconds:3}];
+  f.payload.assessment!.conversation.answerQuote="The recipient agrees.";
+  expect(validateTextProcessingOutput(f.input,f.payload)).toMatchObject({assessment:{conversation:{answerQuote:"Yes, the proposed time works."}}});
+  delete f.input.narrativeValidation;
+  expect(()=>validateTextProcessingOutput(f.input,f.payload)).toThrow(expect.objectContaining({validationCode:"TEXT_INVALID_ASSESSMENT"}));
+ });
+ it.each(["unchanged","changed_goal","changed_source"] as const)("preserves a fixed short source excerpt with reordered ASR: %s",change=>{
+  const f=fixture();f.input.narrativeValidation="references";f.input.assessmentMode="preserve";
+  f.input.segments=[{...f.input.segments[1]!,text:"Yes, that works.",startSeconds:0,endSeconds:1},
+    {...f.input.segments[0]!,startSeconds:2,endSeconds:3},
+    {id:"later",role:"recipient",text:"Thank you.",startSeconds:4,endSeconds:5}];
+  const fixed=callAssessmentDecisionSchema.parse(f.payload.assessment);f.input.fixedAssessment=structuredClone(fixed);
+  f.payload.assessment!.conversation.answerQuote="";
+  if(change==="changed_goal")f.payload.assessment!.goal.status="partial";
+  if(change==="changed_source")f.payload.assessment!.conversation.answerSegmentId="later";
+  if(change==="unchanged")expect(validateTextProcessingOutput(f.input,f.payload)).toMatchObject({assessment:fixed});
+  else expect(()=>validateTextProcessingOutput(f.input,f.payload)).toThrow(expect.objectContaining({validationCode:"TEXT_INVALID_FIXED_ASSESSMENT"}));
+  expect(f.input.fixedAssessment).toEqual(fixed);
+ });
+ it.each(["conditional","ambiguous","reported_confirmed"] as const)("uses the final model-selected outcome despite an earlier %s candidate",status=>{
+  const f=fixture(),selected=f.payload.appointmentExtraction!.candidates[0]!;
+  f.payload.appointmentExtraction!.candidates.unshift({...selected,id:"earlier",startTime:"16:00",status});
+  expect(project(f,"summary-v10:grounded-v3:test")).toMatchObject({appointmentResult:{status:"confirmed",startTime:"15:00"},assessment:{goal:{status:"achieved"}}});
+  expect(project(f).assessment?.goal.status).toBe("partial");
+ });
+ it("reports the actual confirmed slot separately from its date-bound violation",()=>{
+  const f=fixture();f.payload.appointmentExtraction!.candidates[0]!.startTime="20:00";
+  const output=project(f,"summary-v10:grounded-v3:test");
+  expect(output).toMatchObject({appointmentResult:{status:"confirmed",startTime:"20:00"},calendar:{eligibility:"outside",actionState:"confirmed"},assessment:{goal:{status:"partial"}}});
+  expect(composeCalendarSummary(output,f.context,"en","summary-v10:grounded-v3:test")).toEqual(output);
+  expect(project(f).appointmentResult?.status).toBe("unconfirmed");
+ });
+ it.each([false,true])("keeps rescheduling completeness separate from the calendar bound (old appointment released: %s)",released=>{
+  const f=fixture("reschedule");f.payload.appointmentExtraction!.nativeOutcome!.previousAppointmentReleased=released;
+  if(released)f.payload.appointmentExtraction!.candidates[0]!.startTime="20:00";
+  const output=project(f,"summary-v10:grounded-v3:test");
+  expect(output).toMatchObject({appointmentResult:{operation:"reschedule",status:released?"confirmed":"unconfirmed"},
+   calendar:{eligibility:released?"outside":"within",actionState:released?"confirmed":"unconfirmed"},assessment:{goal:{status:"partial"}}});
+  expect(composeCalendarSummary(output,f.context,"en","summary-v10:grounded-v3:test")).toEqual(output);
+ });
+ it("does not apply an earlier alternative's calendar condition to the selected final agreement",()=>{
+  const f=fixture(),selected=f.payload.appointmentExtraction!.candidates[0]!;
+  f.payload.appointmentExtraction!.candidates.unshift({...selected,id:"earlier",startTime:"20:00",status:"conditional"});
+  f.payload.appointmentExtraction!.conditions=[{checkId:"criterion.0",kind:"calendar_only",candidateId:"earlier"}];
+  expect(project(f,"summary-v10:grounded-v3:test")).toMatchObject({calendar:{candidateId:"slot",eligibility:"within"},assessment:{goal:{status:"achieved"},criteria:[{status:"achieved"}]}});
+  expect(project(f).assessment?.goal.status).toBe("partial");
+ });
+ it("also separates the spoken result from date bounds for an older approved plan evaluated by v10",()=>{
+  const f=fixture();f.payload.appointmentExtraction!.candidates[0]!.startTime="20:00";
+  delete f.payload.appointmentExtraction!.nativeOutcome;
+  const context:SummarySourceContext={...f.context,version:1,appointmentAuthorization:{operation:"book",serviceDescription:"Meeting",providerScope:"called_recipient",timeZone:"Europe/Zurich",
+   windows:[{date:"2099-09-16",startTime:"15:00",endTime:"15:00"}],selection:"first_matching",maxAppointments:1,financialPolicy:"no_new_financial_terms"}};
+  expect(composeCalendarSummary(f.payload,context,"en","summary-v10:grounded-v3:test")).toMatchObject({appointmentResult:{status:"confirmed"},calendar:{eligibility:"outside"},assessment:{goal:{status:"partial"}}});
+  expect(composeCalendarSummary(f.payload,context,"en",version).appointmentResult?.status).toBe("unconfirmed");
+ });
+ it("keeps the v9 literal prompt and its existing bounded repair",async()=>{
+  const f=naturalNarrativeFixture();delete f.input.narrativeValidation;
+  const repaired=structuredClone(f.payload);repaired.findings[0]!.label="Meeting";repaired.findings[0]!.text="The requested meeting was confirmed.";
+  repaired.overview=[];repaired.nextSteps=[];repaired.unresolvedDetails=[];
+  const fetchImplementation=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({output_text:JSON.stringify(f.payload)})).mockResolvedValueOnce(Response.json({output_text:JSON.stringify(repaired)}));
+  expect(await new OpenAITextProcessor({apiKey:"test",fetchImplementation}).process(f.input)).toEqual(repaired);
+  expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  const requests=fetchImplementation.mock.calls.map(call=>JSON.parse(String(call[1]!.body)));
+  expect(requests[0].input[0].content).toContain("ONLY if that exact formatting occurs");
+  expect(requests[0].input[0].content).toContain("every numeric value or identifier must occur");
+  expect(requests[1].input[0].content).toContain("evidence check at findings.0");
+ });
+});
 
 describe("conversation-based final assessment",()=>{
  it.each(["book","confirm_existing","reschedule","cancel"] as const)("confirms %s from conversation without a journal",operation=>{

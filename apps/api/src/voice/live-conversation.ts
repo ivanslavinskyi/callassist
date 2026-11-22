@@ -522,6 +522,14 @@ export class OpenAILiveConversation implements VoiceConversation {
       const fields: LiveErrorFields = { code: token(error.code) ?? "unknown", type: token(error.type),
         param: token(error.param), clientEventId };
       const providerEventId = typeof event.event_id === "string" ? event.event_id : randomUUID();
+      // Live can acknowledge session.start before rejecting its Responses
+      // configuration. That rejection leaves every backend tool unavailable.
+      if (fields.code === "responses_validation_failed") {
+        this.#recordLiveError(fields, command?.phase ?? this.#commandPhase(), command?.type ?? null,
+          "fatal", command?.retries ?? 0, providerEventId);
+        this.#fail("LIVE_COMMAND_REJECTED");
+        return;
+      }
       if (command) { this.#handleCommandFailure(command, fields, providerEventId); return; }
       const recent = clientEventId ? this.#recentCommands.get(clientEventId) : undefined;
       if (recent) {

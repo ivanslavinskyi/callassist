@@ -108,14 +108,28 @@ export function validateTextProcessingOutput(
   } else if (summary.schemaVersion !== 2 || summary.calendar) invalid();
   if (input.assessmentMode) {
     if (!summary.assessment) invalid();
-    try { validateFinalAssessment(summary.assessment, input.segments, input.checks.filter(c => c.id.startsWith("criterion.")).map(c => c.id)); }
+    const criteria=input.checks.filter(c=>c.id.startsWith("criterion.")).map(c=>c.id);
+    const binding=input.narrativeValidation === "references" ? "source_references" as const : undefined;
+    let fixed=input.fixedAssessment;
+    try {
+      summary.assessment = validateFinalAssessment(summary.assessment,input.segments,criteria,binding);
+      if(input.assessmentMode==="preserve"&&binding)fixed=validateFinalAssessment(fixed,input.segments,criteria,binding);
+    }
     catch { invalid("TEXT_INVALID_ASSESSMENT"); }
-    if (input.assessmentMode === "preserve" && JSON.stringify(summary.assessment) !== JSON.stringify(input.fixedAssessment)) invalid("TEXT_INVALID_FIXED_ASSESSMENT");
+    if (input.assessmentMode === "preserve") {
+      if(JSON.stringify(summary.assessment)!==JSON.stringify(fixed))invalid("TEXT_INVALID_FIXED_ASSESSMENT");
+      // Canonicalize only for comparison; an immutable saved excerpt stays intact.
+      if(binding)summary.assessment=structuredClone(input.fixedAssessment!);
+    }
   } else if (summary.assessment) invalid();
   if (input.extraction && !input.sourceContext && ["findings", "nextSteps", "unresolved"].some(key =>
     JSON.stringify(summary[key as keyof typeof summary]) !== JSON.stringify(input.extraction![key as keyof typeof summary]))) invalid();
   const sourceIds = new Set(input.segments.map((segment) => segment.id));
   const sourceTexts = new Map(input.segments.map((segment) => [segment.id, segment.text]));
+  // Conversation assessment owns prose meaning. Literal digit matching rejects
+  // valid translations and formatting without proving that a claim is true.
+  // Keep the historical policy for queued summaries from earlier generators.
+  const checkNarrativeLiterals = input.narrativeValidation !== "references";
   const evidence = (ids: string[]) => {
     if (ids.some(id => !sourceIds.has(id))) invalid("TEXT_INVALID_REFERENCES");
     return ids.map(id => sourceTexts.get(id)!).join("\n");
@@ -124,18 +138,23 @@ export function validateTextProcessingOutput(
     if (finding.id !== input.checks[index]!.id) invalid("TEXT_INVALID_REFERENCES");
     const cited = evidence(finding.sourceSegmentIds);
     const unknownContext = finding.certainty === "unknown" ? input.checks[index]!.text : "";
-    assertGroundedIdentifiers(`${finding.label}\n${finding.text}`, `${cited}\n${unknownContext}`, `findings.${index}`);
+    if (checkNarrativeLiterals) assertGroundedIdentifiers(`${finding.label}\n${finding.text}`, `${cited}\n${unknownContext}`, `findings.${index}`);
   }
   for (const [index, item] of summary.overview.entries()) {
     const findings = summary.findings.filter(finding => item.findingIds.includes(finding.id));
     const cited = evidence([...new Set(findings.flatMap(finding => finding.sourceSegmentIds))]);
     // A shortened result must retain the same evidence boundary as its detailed findings.
-    assertGroundedIdentifiers(`${item.label ?? ""}\n${item.text}`, cited, `overview.${index}`);
+    if (checkNarrativeLiterals) assertGroundedIdentifiers(`${item.label ?? ""}\n${item.text}`, cited, `overview.${index}`);
   }
-  for (const [index, step] of summary.nextSteps.entries()) assertGroundedIdentifiers(step.text, evidence(step.sourceSegmentIds), `nextSteps.${index}`);
-  const fullSource = [...input.checks.map(check => check.text), ...input.segments.map(segment => segment.text)].join("\n");
-  for (const item of summary.unresolved) assertGroundedIdentifiers(item, fullSource);
-  for (const item of summary.unresolvedDetails ?? []) assertGroundedIdentifiers(item.text, fullSource);
+  for (const [index, step] of summary.nextSteps.entries()) {
+    const cited = evidence(step.sourceSegmentIds);
+    if (checkNarrativeLiterals) assertGroundedIdentifiers(step.text, cited, `nextSteps.${index}`);
+  }
+  if (checkNarrativeLiterals) {
+    const fullSource = [...input.checks.map(check => check.text), ...input.segments.map(segment => segment.text)].join("\n");
+    for (const item of summary.unresolved) assertGroundedIdentifiers(item, fullSource);
+    for (const item of summary.unresolvedDetails ?? []) assertGroundedIdentifiers(item.text, fullSource);
+  }
   return summary;
 }
 

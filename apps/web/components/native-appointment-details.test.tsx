@@ -21,17 +21,17 @@ it.each(uiLocales)("retains the appointment result card from conversation eviden
   expect(html).toContain('class="review-questions"');expect(html).toContain('class="muted-text"');
  }
 });
-it("keeps the existing German block and does not require a journal entry",()=>{
- const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion="summary-v9:test" attemptId="attempt" locale="de"/>);
+it.each(["summary-v9:test","summary-v10:test"])("keeps the existing German block and does not require a journal entry for %s",generatorVersion=>{
+ const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion={generatorVersion} attemptId="attempt" locale="de"/>);
  expect(html).toContain("Buchen · Alex Example");expect(html).toContain("Bestätigung der Gegenstelle erfasst");expect(html).toContain("keine unabhängige Kalenderprüfung");
 });
-it("does not create a booking block for a general or inactive conditional task",()=>{
+it.each(["summary-v9:test","summary-v10:test"])("does not create a booking block for a general or inactive conditional task in %s",generatorVersion=>{
  const {appointmentResult:_,...general}=summary;
  const action={representedPerson:"Journal",callAttemptId:"attempt",proposal:{operation:"book",date:"2026-11-24",startTime:"14:00",timeZone:"Europe/Zurich"},state:"confirmed"} as NativeAppointmentAction;
- expect(renderToStaticMarkup(<CallAppointmentResult summary={general} generatorVersion="summary-v9:test" action={action} attemptId="attempt" locale="de"/>)).toBe("");
+ expect(renderToStaticMarkup(<CallAppointmentResult summary={general} generatorVersion={generatorVersion} action={action} attemptId="attempt" locale="de"/>)).toBe("");
  expect(renderToStaticMarkup(<CallAppointmentResult summary={null} generatorVersion="summary-v8:test" action={action} attemptId="attempt" locale="de"/>)).toContain("Buchen · Journal");
  expect(renderToStaticMarkup(<CallAppointmentResult summary={null} generatorVersion="summary-v8:test" action={action} attemptId="other" locale="de"/>)).toBe("");
- const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion="summary-v9:test" action={action} attemptId="attempt" locale="de"/>);
+ const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion={generatorVersion} action={action} attemptId="attempt" locale="de"/>);
  expect(html).toContain("Alex Example");expect(html).not.toContain("Journal");
 });
 

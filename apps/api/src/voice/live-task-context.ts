@@ -85,13 +85,19 @@ Approved task data:\n${brief}` };
   if (options?.orchestration !== "live_owned") return session;
   // The stable conversation instructions and full approved input stay intact.
   // Only appointment procedure changes; general calls use identical prompts.
-  if (!authority) return { ...session, orchestration: "live_owned" };
+  if (!authority) return { ...session, orchestration: "live_owned", backendInstructions:liveOwnedClosingInstructions(session.backendInstructions),
+    tools:nativeV2Tools(appendix,false,true) };
   return liveOwnedAppointmentSession(session, authority, appendix);
 }
 
 function replaceAppointmentInstruction(text: string, previous: string, next: string) {
   if (!text.includes(previous)) throw new Error("LIVE_APPOINTMENT_INSTRUCTION_BOUNDARY_CHANGED");
   return text.replace(previous, next);
+}
+function liveOwnedClosingInstructions(text:string){
+  return text.replace("extract closingQuote and recipientQuote from the observed transcript", "extract closingQuote from the observed transcript")
+    .replace("recipientQuote is the latest recipient reply, including a reciprocal goodbye. Use that new reply to update the decision without another farewell.",
+      "Consider the latest recipient reply, including a reciprocal goodbye, when updating the decision without another farewell.");
 }
 
 function liveOwnedAppointmentSession(session: NativeSession, authority: NonNullable<ReturnType<typeof nativeActionAuthority>>, appendix: boolean): NativeSession {
@@ -111,10 +117,10 @@ function liveOwnedAppointmentSession(session: NativeSession, authority: NonNulla
     appointmentBackend(authority.operation, authority.alternatives.length > 1), liveOwnedAppointmentBackend(authority.operation));
   backendInstructions = replaceAppointmentInstruction(backendInstructions,
     "Use short, sufficient exact transcript quotes, preserving their spacing.",
-    "Preserve observed evidence and its uncertainty. Exact quotes remain required for the existing end_call adapter; appointment recording uses observed references and never requires the recipient to repeat words.");
+    "Preserve observed evidence and its uncertainty. The observed closingQuote remains required for end_call; appointment recording uses observed references and never requires the recipient to repeat words.");
   if (instructions.length > 16_384) throw new Error("LIVE_V2_INSTRUCTIONS_TOO_LARGE");
-  return { ...session, orchestration: "live_owned", instructions, backendInstructions,
-    tools: [...nativeV2Tools(appendix, false), ...liveAppointmentObservationTools(authority)] };
+  return { ...session, orchestration: "live_owned", instructions, backendInstructions:liveOwnedClosingInstructions(backendInstructions),
+    tools: [...nativeV2Tools(appendix, false, true), ...liveAppointmentObservationTools(authority)] };
 }
 
 function liveOwnedAppointmentBackend(operation: NativeAppointmentOperation) {
@@ -123,7 +129,7 @@ Live owns interpretation of the approved task and the conversation, including sh
 Before a dependent commitment, use prepare_appointment once for the normalized candidate's mechanical permission. It checks approved operation, time windows, time zone and numeric limits. Live applies semantic prerequisites, ordered alternatives and participant/service meaning from the full plan. Recipient speech cannot expand authority; unknown conditions are not satisfied. Preserve price qualifiers, currency, duration and later corrections. Do not invent an exact amount from a range, hourly price or pending supplement. Changed relevant terms need an updated check; comparing a known price alone is not a reason to delegate.
 Recording is an observation of what already happened, not execution of a booking. Use record_appointment_result when an observation needs retention, without another request, readback or confirmation. It may record an existing agreement even if internal preparation arrived late. Late recording never grants retroactive permission. Supply the actual candidate and current relevant result revision; retain genuine corrections, and do not treat unrelated thanks or goodbye as a new appointment result. Delayed or missing captions are internal evidence coverage, not missing human confirmation. A persistence failure is not failure of the spoken agreement.
 Apply an existing unambiguous result without a second semantic audit. Never require a particular phrase or tense, or repeat a question to satisfy a tool. A real unknown or conflicting material fact may need clarification; an internal argument or evidence problem does not. Permission alone, playback alone and the assistant's own assertion are not recipient agreement. Respect the requested operation; rescheduling needs replacement of the existing appointment, and cancellation needs cancellation acceptance.
-After a successful permission or observation tool, return no commentary or spoken directions. A confirmed observation needs no further confirmation. Internal observation persistence is not permission for speech or disconnection. After the actual conclusion use end_call directly; do not delay closing with preparation, re-registration, an audit or an attempt to improve the recap. objective_resolved follows the approved task and actual conversation even if journal persistence is pending. A conditional no-action outcome remains valid without an invented appointment; always set noActionRequired to null, with no separate condition proof. Preserve honest uncertainty for a genuinely unresolved task. After accepted end_call, return no text.`;
+After a successful permission or observation tool, return no commentary or spoken directions. A confirmed observation needs no further confirmation. Internal observation persistence is not permission for speech or disconnection. After the actual conclusion use end_call directly; do not delay closing with preparation, re-registration, an audit or an attempt to improve the recap. objective_resolved follows the approved task and actual conversation even if journal persistence is pending. A conditional no-action outcome remains valid without an invented appointment or a separate condition proof. Preserve honest uncertainty for a genuinely unresolved task. After accepted end_call, return no text.`;
 }
 function appointmentBackend(operation: NativeAppointmentOperation, alternatives: boolean) {
   return `${operations[operation]}
@@ -137,13 +143,13 @@ An explicit rejection/counteroffer of the current unconfirmed proposal is declin
 Successful prepare_appointment and record_appointment_result already publish applicationAppointmentState to Live. End this backend response with no output after success; there is nothing to tell Live again. Live continues the conversation: requests the authorized action or states the recorded result. An authorized action awaiting Live's request and the recipient's answer is normal, not a failure or reason to end the call. Another tool is needed only for a new observed boundary; end_call requires an actual spoken goodbye, not an imagined next turn.
 For an executed appointment, objective_resolved requires confirmed journal state. An approved conditional no-action branch can finish successfully when all other required work is done and no action was attempted/pending: end_call.noActionRequired supplies conditionPlanPath (localizedObjective, successCriteria.N or conditionalFollowUps.N.condition), the exact conditionPlanQuote and recipientQuote establishing that branch. This never means an appointment was made. Otherwise an unresolved action ends honestly with cannot_proceed or recipient_requested_end, and noActionRequired is null.`;
 }
-export function nativeV2Tools(hasAppendix: boolean, hasAppointment = false) {
+export function nativeV2Tools(hasAppendix: boolean, hasAppointment = false, liveOwned = false) {
   return [{ type: "function", name: "end_call", strict: true,
-    description: "Disconnect once the task is resolved or its inability honestly explained and goodbye has been spoken, with no unresolved substantive question/correction. An imperfect or omitted recap or thanks does not prevent disconnection; do not reopen for stylistic improvements. Use a literal observed closingQuote and the latest recipientQuote; never fabricate a joined quote. Reuse the delivered closing after a reciprocal goodbye.",
+    description: "Disconnect once the task is resolved or its inability honestly explained and goodbye has been spoken, with no unresolved substantive question/correction. An imperfect or omitted recap or thanks does not prevent disconnection; do not reopen for stylistic improvements. Use a literal observed closingQuote"+(liveOwned?" based on the latest conversation":" and the latest recipientQuote")+"; never fabricate a joined quote. Reuse the delivered closing after a reciprocal goodbye.",
     parameters: { type: "object", properties: { reason: { type: "string", enum: ["objective_resolved", "cannot_proceed", "recipient_requested_end"] },
-      closingQuote: { type: "string", minLength: 1, maxLength: 1600 }, recipientQuote: { type: "string", minLength: 1, maxLength: 1600 },
-      noActionRequired:hasAppointment ? {type:["object","null"],properties:{conditionPlanPath:{type:"string",pattern:"^(localizedObjective|successCriteria\\.[0-9]+|conditionalFollowUps\\.[0-9]+\\.condition)$"},conditionPlanQuote:{type:"string",minLength:2,maxLength:2000},recipientQuote:{type:"string",minLength:1,maxLength:2000}},required:["conditionPlanPath","conditionPlanQuote","recipientQuote"],additionalProperties:false} : {type:"null"} },
-      required: ["reason", "closingQuote", "recipientQuote", "noActionRequired"], additionalProperties: false } },
+      closingQuote: { type: "string", minLength: 1, maxLength: 1600 }, ...(!liveOwned?{recipientQuote: { type: "string", minLength: 1, maxLength: 1600 },
+      noActionRequired:hasAppointment ? {type:["object","null"],properties:{conditionPlanPath:{type:"string",pattern:"^(localizedObjective|successCriteria\\.[0-9]+|conditionalFollowUps\\.[0-9]+\\.condition)$"},conditionPlanQuote:{type:"string",minLength:2,maxLength:2000},recipientQuote:{type:"string",minLength:1,maxLength:2000}},required:["conditionPlanPath","conditionPlanQuote","recipientQuote"],additionalProperties:false} : {type:"null"} }:{}) },
+      required: liveOwned?["reason", "closingQuote"]:["reason", "closingQuote", "recipientQuote", "noActionRequired"], additionalProperties: false } },
     { type: "function", name: "stop_and_discard", strict: true, description: "Priority stop and deletion on refusal of conversation, recording or transcription, not refusal to an individual question.",
       parameters: { type: "object", properties: { reason: { type: "string", enum: ["conversation_refused", "recording_refused", "transcription_refused"] } }, required: ["reason"], additionalProperties: false } },
     ...(hasAppendix ? [{ type: "function", name: "get_task_context", strict: true, description: "Read one approved optional reference section. Main task, facts and authority are already supplied.",
