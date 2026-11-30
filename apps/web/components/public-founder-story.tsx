@@ -2,6 +2,7 @@ import Image from "next/image";
 import { landingMessages } from "@/lib/i18n/landing-messages";
 import { useUiLocale } from "./ui-locale-provider";
 import styles from "./public-founder-story.module.css";
+import { PublicPitchVideo } from "./public-pitch-video";
 
 export function PublicFounderStory({ headingId }: { headingId: string }) {
   const { locale } = useUiLocale();
@@ -29,6 +30,7 @@ export function PublicFounderStory({ headingId }: { headingId: string }) {
           <span>{founder.role}</span>
         </p>
       </div>
+      <PublicPitchVideo />
     </section>
   );
 }

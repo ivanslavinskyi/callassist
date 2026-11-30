@@ -1,13 +1,22 @@
 .story {
   display: grid;
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
-  grid-template-areas: "heading copy" "portrait copy";
+  grid-template-areas: "heading copy" "portrait copy" "video video";
   align-items: start;
   align-content: start;
   gap: 24px 64px;
 }
 
 .heading { grid-area: heading; }
+.video { grid-area: video; min-width: 0; margin: 8px 0 0; }
+.video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius);
+}
+.video figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; }
 .heading h2 {
   font-size: 36px;
   line-height: 1.25;
@@ -57,7 +66,8 @@
 @media (max-width: 767px) {
   .story {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "heading" "portrait" "copy";
+    grid-template-areas: "heading" "portrait" "copy" "video";
   }
+  .video video { aspect-ratio: 4 / 5; }
   .heading h2 { font-size: 28px; }
 }

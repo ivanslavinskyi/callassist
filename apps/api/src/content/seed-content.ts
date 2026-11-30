@@ -1,4 +1,5 @@
 import { updateTranscriptCopy } from "./transcript-copy";
+import { supportContactSection } from "./support-contact";
 import { contentUiLocales } from "@callassist/contracts";
 import { localizedPublicText, localizePublicPage, publicText } from "./public-localizations";
 import type {
@@ -306,6 +307,9 @@ const definitions: SeedDefinition[] = [
 for (const definition of definitions) {
   for (const locale of contentUiLocales) {
     if (!definition.translations[locale]) definition.translations[locale] = localizePublicPage(definition.translations.en!, definition.key, locale);
+  }
+  if (definition.key === "support") {
+    for (const locale of contentUiLocales) definition.translations[locale]!.sections.push(supportContactSection(locale));
   }
   definition.translations = updateTranscriptCopy(definition.translations, `page:${definition.key}`);
 }

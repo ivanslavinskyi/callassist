@@ -1,9 +1,11 @@
 "use client";
 
 import type { PublishedFaq, PublishedLanding } from "@callassist/contracts";
+import { resolveUiLocale } from "@callassist/contracts";
 import Link from "next/link";
 import { AppShell } from "./app-shell";
 import { PublicHomeContent } from "./public-home";
+import { UiLocaleProvider } from "./ui-locale-provider";
 
 export function LandingDraftPreview({
   faq,
@@ -18,9 +20,11 @@ export function LandingDraftPreview({
   const editorHref = "/admin/content/editorial";
   return (
     <AppShell>
+      <UiLocaleProvider locale={resolveUiLocale(landing.locale)} contentOnly>
       <PublicHomeContent
         faq={faq}
         landing={landing}
+        showFounderStory
         previewBanner={(
           <div className="content-preview-banner" role="status">
             <div>
@@ -34,6 +38,7 @@ export function LandingDraftPreview({
         )}
         registerHref={`/${landing.locale}/register`}
       />
+      </UiLocaleProvider>
     </AppShell>
   );
 }
