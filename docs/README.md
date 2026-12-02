@@ -66,6 +66,13 @@ and outstanding acceptance. It does not claim fresh telephone validation.
 
 ## Implementation plans
 
+[Preserve supplied facts and conversation results, 2 December 2026](plans/live-facts-and-result-contract-2026-12-02.md)
+records the approved direction following the production investigation. Facts from
+the objective, context and dedicated facts field must survive the single preparation
+generator into the approved startup context. The result must distinguish a confirmed
+existing appointment from a conditional reschedule that was not needed. Implementation
+is pending; Live retains conversational ownership without additional orchestration.
+
 [Live orchestration simplification and voice preservation, 22 November 2026](plans/live-orchestration-simplification-2026-11-22.md)
 implements a smaller deterministic permission boundary and separates spoken agreements
 from internal appointment recording. It preserves the accepted Live instructions,
