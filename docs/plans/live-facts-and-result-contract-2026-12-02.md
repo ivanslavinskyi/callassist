@@ -1,7 +1,7 @@
 # Preserve supplied facts and conversation results
 
 **Date:** 2 December 2026, Europe/Zurich.\
-**Status:** direction approved by the owner; implementation pending. This change records the plan only.\
+**Status:** direction approved and implementation authorized by the owner; implementation completed and locally validated. See the [implementation and evidence record](../reports/live-facts-and-results-2026-12-02.md). Production activation and telephone acceptance remain separate.\
 **Source baseline:** `f7c8228`, with the accepted `native_v2_autonomy` / `live-owned-2026-11-22.2` runtime and summary v10.
 
 Preserve facts supplied anywhere in the task and publish the outcome actually
@@ -207,9 +207,10 @@ reported as measured evidence.
 Before declaring production readiness, exercise the resulting approved plan in a
 controlled call where the recipient requests a supplied fact, then confirms the old
 appointment without triggering the fallback. Verify the saved report and card, and
-record the remaining untested scenarios. Model probes and telephone tests are later
-implementation validation, not actions performed by recording this plan. Record
-local checks, telephone acceptance and production activation separately.
+record the remaining untested scenarios. Recording the original plan did not run
+model probes or telephone tests; the linked implementation record now identifies
+completed local checks and model probes. Record local checks, telephone acceptance
+and production activation separately.
 
 Implementation completion requires the facts to survive every supported input path,
 the existing-confirmed/no-reschedule result to publish correctly, actionable failure

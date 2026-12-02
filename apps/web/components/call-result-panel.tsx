@@ -3,7 +3,7 @@ import { ASSISTANT_DISPLAY_NAME, transcriptDisplayText } from "@/lib/assistant-i
 import { transcriptSourceDescription } from "@/lib/i18n/transcript-source-copy";
 import { consentTimeline } from "@/lib/i18n/consent-timeline";
 
-import { type CallBrief, type CallTextArtifact, type FinalTranscriptRevision, type SourceSegment, type TextLanguage } from "@callassist/contracts";
+import { supportsConversationSummary, type CallBrief, type CallTextArtifact, type FinalTranscriptRevision, type SourceSegment, type TextLanguage } from "@callassist/contracts";
 import { useEffect, useState } from "react";
 import { ApiError, requestCallSummary, requestTranscriptTranslation, retryCallTextArtifact } from "@/lib/api";
 import { appointmentResultState, currentResultArtifact, displayedResultTranscript, evidencedSummary, sourceSegmentAnchor } from "@/lib/call-result-projection";
@@ -103,7 +103,7 @@ export function CallResultPanel({ brief, userId, revision, taskLanguage, promptL
   }
   return <div className="call-result-panel">
     <CallAppointmentResult summary={summary} generatorVersion={summaryArtifact?.generatorVersion} action={nativeAppointmentAction} attemptId={revision.callAttemptId} locale={locale}/>
-    {appointmentState && !summary?.calendar && !(summary && /^summary-v(?:9|10):/.test(summaryArtifact?.generatorVersion??"")) ? <p role="status">
+    {appointmentState && !summary?.calendar && !(summary && supportsConversationSummary(summaryArtifact?.generatorVersion??"")) ? <p role="status">
       {appointmentResultMessages[locale][appointmentState]}
     </p> : null}
     {showSummary ? <section className="call-result-summary" aria-labelledby={`summary-heading-${revision.id}`}>

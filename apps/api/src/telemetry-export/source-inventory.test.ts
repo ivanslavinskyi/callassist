@@ -62,6 +62,16 @@ describe("telemetry source inventory", () => {
     expect(mapExportRow(source, data, Buffer.alloc(32)).data).toEqual({ response_metadata: preparationDiagnosticsFixture });
     expect(mapExportRow(source, { response_metadata: null }, Buffer.alloc(32)).data).toEqual({ response_metadata: null });
   });
+  it("exports actionable result validation reasons and optional projection issues without private response content", () => {
+    const source = exportSources.find(source => source.table === "provider_operation_results")!;
+    const textValidation = {version:1,kind:"call_summary",nativeFormat:"native-summary-v3",repair:"none",repairFieldPath:null,
+      validationCode:"TEXT_INVALID_REFERENCES",validationFieldPath:"findings.0.sourceSegmentIds",validationReason:"unknown_source",
+      projectionIssue:{fieldPath:"appointmentExtraction.candidates.0.sourceSegmentIds",reason:"unknown_source"}};
+    const metadata = {...preparationDiagnosticsFixture,textValidation};
+    expect(mapExportRow(source,{response_metadata:{...metadata,body:"private transcript",headers:{authorization:"secret"}}},Buffer.alloc(32)).data)
+      .toEqual({response_metadata:metadata});
+    expect(() => mapExportRow(source,{response_metadata:{...metadata,textValidation:{...textValidation,validationReason:"private transcript text"}}},Buffer.alloc(32))).toThrow();
+  });
   it("requires an explicit scope decision for every persisted table", () => {
     const decisions = new Set([...exportSources.map(source => source.table), ...Object.values(excluded).flat()]);
     for (const name of readdirSync(directory).filter(name => name.endsWith(".sql"))) {

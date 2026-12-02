@@ -1,7 +1,7 @@
 # Runtime profiles
 
-**Status:** user-accepted stable checkpoint of 2026-11-22; production deployment is a separate operation.\
-**Source reviewed:** 2026-11-22. Publish `stable-2026-11-22` only after CI passes for the exact main commit; local acceptance does not activate production.
+**Status:** 2 December candidate implemented; accepted stable checkpoint remains `stable-2026-11-22`. Production deployment is separate.\
+**Source reviewed:** 2026-12-02. Candidate checks do not establish new stable acceptance or activate production.
 
 `CALL_RUNTIME_PROFILE` selects a reviewed pair of voice runtime and preparation
 instructions. The recommended selector and checked-in environment example are `native_v2_autonomy`. Existing
@@ -9,7 +9,7 @@ installations without this variable retain their previous low-level behavior.
 
 | Profile | Voice | Preparation policy | Compiler / plan schema |
 | --- | --- | --- | --- |
-| `native_v2_autonomy` | Current stable Native v2 with Live-owned appointment meaning, `live-owned-2026-11-22.2` | `preparation-live-autonomous-2026-11-22` | 17 / 11 |
+| `native_v2_autonomy` | Preserved Native v2 speech with Live-owned appointment meaning, `live-owned-2026-11-22.2` | `preparation-live-autonomous-2026-12-02` | 17 / 11 |
 | `native_v2` | Compatibility/rollback Native v2, `live-plan-only-2026-11-12.2` | `preparation-live-holistic-2026-11-13-v2` | 17 / 11 |
 | `managed` | Managed Live, `live-managed-v9` | `preparation-2026-10-05` | 6 / 4 |
 
@@ -32,6 +32,12 @@ accepts the simplified preparation/runtime and `summary-v10`; see its separate
 [activation list](plans/production-activation-stable-2026-11-22.md). Summary versions
 are selected by the application build, not the profile command.
 
+The [2 December candidate](reports/live-facts-and-results-2026-12-02.md) changes
+the expected preparation policy and adds summary v11. Facts supplied in the
+objective, context and dedicated facts field must reach the primary approved plan.
+The observed appointment result is separate from conditional mutation permission.
+The voice implementation, plan/approval formats and SQL catalog remain unchanged.
+
 All named profiles select the Live driver, disable automatic Realtime fallback and enable
 agent hangup. Models, service tiers, provider budgets, capacity limits, pricing and
 approved model profiles retain their existing settings. The current native policy uses
@@ -50,13 +56,14 @@ closing quotes. The current profile exposes `end_call` with `reason` and
 `native_v2_autonomy` retains its explicit configuration name after stable acceptance;
 neither `native_v2` nor low-level defaults are renamed. It preserves the complete
 approved startup context, ordinary Live instructions, models, voices, media transport
-and physical closing mechanism. Its release is `native-v2-autonomy-2026-11-22-v2`.
+and physical closing mechanism. The current candidate release is
+`native-v2-autonomy-2026-12-02`; the accepted November release remains historical.
 Appointment meaning belongs to Live; the host checks mechanical authority and keeps
 an optional observation journal. Journal and terminal-audit persistence do not delay
 speech or hangup. Preparation uses the distinct policy in the table above.
 Changing an example or accepting the checkpoint does not change deployed settings.
 
-The local call `e7006025-10a7-4b63-be7e-26a9398f33aa` completed with a played farewell,
+The 22 November local call `e7006025-10a7-4b63-be7e-26a9398f33aa` completed with a played farewell,
 matching playback acknowledgment and hangup, without backend/runtime errors. It
 called `end_call` but neither appointment tool: it does not validate the required
 pre-commitment `prepare_appointment` path. See the
@@ -79,6 +86,11 @@ with the variable name and required value; they are never silently ignored.
 The profile defines the desired configuration. PostgreSQL retains the audited
 preparation policy used to pin new requests. Startup checks alignment without
 silently changing that policy.
+
+The December candidate adds no database migration. It still requires preview,
+apply and check with the existing configurator during rollout: retaining the same
+profile selector does not automatically update the saved November policy. Use
+matching API/worker builds, drain active work and preserve pinned historical jobs.
 
 The native profiles require migration `0116_preparation_validation_events.sql`
 and an explicit transition to the selected policy using the command below.
@@ -140,7 +152,7 @@ with all instances stopped, not a hot switch in the admin UI.
 
 ## Rollback
 
-For the current stable profile, select `native_v2` on the **same upgraded build** after
+For the current candidate profile, select `native_v2` on the **same upgraded build** after
 draining active calls and stopping matching API/worker processes. Its preparation
 policy differs: preview, apply and check the compatibility policy before restarting.
 The configurator is a no-op only when the selected policy is already aligned.
@@ -148,6 +160,8 @@ This route preserves both historical v1 actions
 and v2 observations. An active attempt remains pinned to its original runtime
 identity; it cannot switch profiles mid-call. An older stable binary is not the
 rollback route because it does not understand v2 observation payloads.
+The December policy and v11 result metadata likewise require compatible readers;
+switching the voice profile does not switch new summary generation back to v10.
 
 SQL catalog equality is not sufficient for binary rollback. The holistic release
 adds compiled schema 11 and summary source 3 while retaining approval 10 and

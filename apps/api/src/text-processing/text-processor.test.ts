@@ -1,4 +1,4 @@
-import type { SourceSegment } from "@callassist/contracts";
+import { preparationTransportDiagnosticsSchema, type SourceSegment } from "@callassist/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { MockTextProcessor } from "./mock-text-processor";
 import { OpenAITextProcessor, parseTextRetryAfter } from "./openai-text-processor";
@@ -98,6 +98,20 @@ describe("OpenAI text transformations", () => {
       outcome: "succeeded", providerRequestId: "request-1", providerResponseId: "response-1", providerModel: "provider-model", statusCode: 200,
       usage: expect.objectContaining({ inputTextTokens: 100, cachedInputTextTokens: 20, outputTextTokens: 50, totalTokens: 150 })
     })]);
+  });
+
+  it("retains the exact reference rejection path and reason without retaining source text", async () => {
+    const output = structuredClone(summaryOutput);
+    output.findings[0]!.sourceSegmentIds = ["foreign-source"];
+    const fixture = setup(output);
+    await expect(fixture.processor.process(summary, fixture.options)).rejects.toMatchObject({code:"TEXT_RESPONSE_INVALID"});
+    const completed = fixture.completed[0]!;
+    expect(completed).toMatchObject({statusCode:200,outcome:"invalid_response",validationCode:"TEXT_INVALID_REFERENCES",
+      diagnostics:{textValidation:{validationFieldPath:"findings.0.sourceSegmentIds",validationReason:"unknown_source"}}});
+    expect(preparationTransportDiagnosticsSchema.safeParse(completed.diagnostics).success).toBe(true);
+    expect(JSON.stringify(completed.diagnostics)).not.toContain(output.findings[0]!.text);
+    expect(JSON.stringify(completed.diagnostics)).not.toContain("foreign-source");
+    expect(fixture.fetchImplementation).toHaveBeenCalledTimes(1);
   });
 
   it("builds transcript metadata and combined text from the immutable source", async () => {

@@ -85,7 +85,7 @@ describe("expense accounting read model", () => {
   });
   it("persists bounded repair diagnostics and exposes Live finality independently of an operation result",async()=>{
     const summary=await operation("call_summary","2026-09-18T12:00:00Z","openai","gpt-5.6","call_summary.0.grounding_repair");
-    const diagnostics={...preparationDiagnosticsFixture,textValidation:{version:1,kind:"call_summary",nativeFormat:"native-summary-v3",repair:"grounding",repairFieldPath:"findings.1",validationCode:"TEXT_INVALID_GROUNDING",validationFieldPath:"findings.2"}} as const;
+    const diagnostics={...preparationDiagnosticsFixture,textValidation:{version:1,kind:"call_summary",nativeFormat:"native-summary-v3",repair:"grounding",repairFieldPath:"findings.1",validationCode:"TEXT_INVALID_GROUNDING",validationFieldPath:"findings.2",validationReason:"ungrounded_identifier"}} as const;
     await repository.completeProviderOperation({operationId:summary,outcome:"invalid_response",providerRequestId:null,providerResponseId:null,providerModel:"gpt-5.6",statusCode:200,errorCode:"TEXT_INVALID_GROUNDING",completedAt:"2026-09-18T12:00:01Z",durationMs:1000,usage:parseOpenAITextTokenUsage({input_tokens:100,output_tokens:50,total_tokens:150}),diagnostics,actualServiceTier:"default"});
     expect((await sql`SELECT response_metadata FROM provider_operation_results WHERE operation_id=${summary}`)[0]?.response_metadata).toEqual(diagnostics);
     const ids:string[]=[];

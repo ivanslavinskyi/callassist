@@ -1,13 +1,13 @@
 # Documentation
 
-**Source reviewed:** 2026-11-22, accepted stable checkpoint `stable-2026-11-22`; schema catalog `0001`–`0116`.
+**Source reviewed:** 2026-12-02 candidate; accepted stable checkpoint remains `stable-2026-11-22`; schema catalog `0001`–`0117`.
 
-The maintained documents describe implemented behavior. The owner accepted
-`native_v2_autonomy` / `live-owned-2026-11-22.2` as stable after the local telephone
-test on 22 November. Its one-generation preparation, Live-owned interpretation and
-v10 conversation results preserve compiler 17 / plan schema 11 / approval 10 and
-the complete approved localized startup context. The environment example selects
-this profile; existing environments and deployed versions are not changed by docs.
+The maintained documents describe implemented behavior. The 2 December candidate
+adds a fact-preserving preparation policy and summary v11 observed appointment
+results. It retains one-generation preparation, Live-owned conversation, compiler
+17 / plan schema 11 / approval 10 and the speech runtime `live-owned-2026-11-22.2`.
+The owner-accepted stable tag remains the 22 November checkpoint. Current source
+changes and documentation do not establish new telephone acceptance or deployment.
 
 The [current stable record](reports/live-orchestration-stable-2026-11-22.md) separates
 verified behavior, remaining scenario coverage and the annotated tag's exact-commit
@@ -34,6 +34,11 @@ They do not describe the current selected profile. Host-specific records remain 
 | [Task information and testing](task-input-and-testing.md) | Information sources, 30-day audio default, tester grants, scenario catalog, expense attribution and PDF assessment |
 
 ## Verification records
+
+[Supplied facts and observed results, 2 December 2026](reports/live-facts-and-results-2026-12-02.md)
+records the candidate implementation, measured checks and acceptance limits. Its
+new preparation policy requires explicit saved-policy alignment during rollout;
+it adds no migration, conversation controller or second semantic evaluator.
 
 [Stable Live orchestration checkpoint, 22 November 2026](reports/live-orchestration-stable-2026-11-22.md)
 records owner acceptance, the selected versions and tag/CI policy. The
@@ -70,8 +75,9 @@ and outstanding acceptance. It does not claim fresh telephone validation.
 records the approved direction following the production investigation. Facts from
 the objective, context and dedicated facts field must survive the single preparation
 generator into the approved startup context. The result must distinguish a confirmed
-existing appointment from a conditional reschedule that was not needed. Implementation
-is pending; Live retains conversational ownership without additional orchestration.
+existing appointment from a conditional reschedule that was not needed. The candidate
+implementation and measured evidence are linked above; Live retains conversational
+ownership without additional orchestration.
 
 [Live orchestration simplification and voice preservation, 22 November 2026](plans/live-orchestration-simplification-2026-11-22.md)
 implements a smaller deterministic permission boundary and separates spoken agreements

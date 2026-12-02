@@ -1,7 +1,7 @@
 import { transcriptSourceCopy, transcriptSourceDescription } from "./i18n/transcript-source-copy";
 import { ASSISTANT_DISPLAY_NAME, transcriptDisplayText } from "./assistant-identity";
 import { summaryExportLines } from "./summary-presentation";
-import { summaryCoverageMessages } from "@callassist/contracts";
+import { summaryCoverageMessages, supportsConversationSummary } from "@callassist/contracts";
 import type { CallSummaryPayload } from "@callassist/contracts";
 import type { CallBrief, CallSnapshot, FinalTranscriptRevision, SourceSegment, TextLanguage } from "@callassist/contracts";
 import { appointmentResultState } from "./call-result-projection";
@@ -77,7 +77,7 @@ function coverageNote(input: DerivedTranscriptExport) {
   return input.summary?.evaluationCoverage?.status === "partial" ? summaryCoverageMessages[input.uiLocale] : "";
 }
 function appointmentNote(input: DerivedTranscriptExport) {
-  if (input.summary?.calendar || (input.summary && /^summary-v(?:9|10):/.test(input.summaryGeneratorVersion??""))) return "";
+  if (input.summary?.calendar || (input.summary && supportsConversationSummary(input.summaryGeneratorVersion??""))) return "";
   const state = appointmentResultState(input.appointmentAction, input.revision);
   return state ? appointmentResultMessages[input.uiLocale][state] : "";
 }

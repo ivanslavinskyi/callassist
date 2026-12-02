@@ -1,7 +1,7 @@
 # Native GPT-Live runtime
 
-**Status:** Stable checkpoint of 2026-11-22, accepted by the user after local testing; production rollout remains separate.\
-**Source reviewed:** 2026-11-22; current profile `native_v2_autonomy`, runtime `live-owned-2026-11-22.2`.\
+**Status:** 2 December candidate implemented; accepted stable checkpoint remains `stable-2026-11-22`. Production rollout remains separate.\
+**Source reviewed:** 2026-12-02; current profile `native_v2_autonomy`, unchanged speech runtime `live-owned-2026-11-22.2`.\
 **Audience:** engineers changing preparation, voice, appointment actions, results or accounting.
 
 This is the maintained specification for `live_native_v2`. It describes application
@@ -27,8 +27,15 @@ Its selector keeps the existing name; `native_v2` remains a compatibility/rollba
 profile with its original instructions and journal gates. See the
 [current checkpoint](reports/live-orchestration-stable-2026-11-22.md) and separate
 [activation list](plans/production-activation-stable-2026-11-22.md).
-The latest local call verified closing, but did not call `prepare_appointment`;
+The checkpoint's local call verified closing, but did not call `prepare_appointment`;
 acceptance does not establish that pre-commitment delegation works in every call.
+
+The [2 December candidate record](reports/live-facts-and-results-2026-12-02.md)
+describes fact-preserving preparation and summary v11 observed appointment results.
+Its profile release is `native-v2-autonomy-2026-12-02`; the during-call voice,
+tools and closing implementation are unchanged. The new saved preparation policy
+requires explicit runtime configuration during rollout, with no new migration.
+Candidate verification does not make it an accepted stable tag or a deployed release.
 
 ## Architecture and ownership
 
@@ -120,7 +127,7 @@ Sources: [NativeLiveV2Call](../apps/api/src/voice/native-live-v2-call.ts),
 
 | Selection | Result |
 | --- | --- |
-| `CALL_RUNTIME_PROFILE=native_v2_autonomy` | Current stable profile; autonomous compiler 17 preparation policy, preserved native speech and physical closing; recommended |
+| `CALL_RUNTIME_PROFILE=native_v2_autonomy` | Current candidate profile; fact-preserving autonomous compiler 17 preparation, preserved native speech and physical closing |
 | `CALL_RUNTIME_PROFILE=native_v2` | Compatibility/rollback profile with its original holistic preparation and journal rules; same upgraded build |
 | `CALL_RUNTIME_PROFILE=managed` | Managed Live, compiler 6 policy required, hangup enabled; rollback |
 | `VOICE_RUNTIME_DRIVER=live`, fallback `false`, experiment `off` | Managed `unified_live`; default selection |
@@ -141,7 +148,7 @@ checked in [runtime-environment.ts](../apps/api/src/config/runtime-environment.t
 
 | Contract | Current `native_v2_autonomy` path | Compatibility |
 | --- | --- | --- |
-| Preparation prompt policy | `preparation-live-autonomous-2026-11-22` | `native_v2` keeps `preparation-live-holistic-2026-11-13-v2`; previously pinned jobs keep their policy |
+| Preparation prompt policy | `preparation-live-autonomous-2026-12-02` | `native_v2` keeps `preparation-live-holistic-2026-11-13-v2`; previously pinned jobs keep their policy |
 | Compiler | `brief-compiler-17` | Earlier compilers remain readable; approved compiler-16 plans remain compatible with approval 10 |
 | Compiled plan | Schema `11` | Archived schemas are read through explicit readers |
 | Approved snapshot | Version `10` | Earlier versions remain readable; new preparation and approval required for native execution |
@@ -149,7 +156,7 @@ checked in [runtime-environment.ts](../apps/api/src/config/runtime-environment.t
 | Appointment journal | Schema `2`, observation with independent persistence | `native_v2` keeps schema 1; both remain readable |
 | Runtime and prompt identity | `live-owned-2026-11-22.2` | `native_v2` keeps `live-plan-only-2026-11-12.2`; per-attempt descriptor and hashes are frozen |
 | Opening | `native-declarative-v1` | Part of the approved snapshot |
-| Summary generator | `summary-v10` | Conversation-based assessment and source references; queued/ready v9 and earlier artifacts are preserved |
+| Summary generator | `summary-v11` | Observed appointment results, conversation assessment and source references; queued/ready v10 and earlier artifacts retain their contracts |
 | Native evaluator format | `native-summary-v3` | Selected for context v2; v6/v7 retain their formats when replayed |
 | Telemetry archive | Root/schema `4` | Existing JSONL record versions `2`/`3` are retained |
 
@@ -184,7 +191,10 @@ The current preparation policy uses one generation and bounded format repair,
 without a second semantic audit. The user reviews the complete resulting plan.
 Relevant supplied facts, exact identifiers, disclosure conditions and conditional
 outcomes must be represented in that localized plan; required facts cannot be hidden
-in an optional reference. The compatibility `native_v2` policy retains its combined
+in an optional reference. Facts in the objective, context and dedicated facts field
+have equal factual validity. Identification/contact values needed only if asked
+belong in the primary approved plan; retention does not make them mandatory speech
+or grant new action authority. The compatibility `native_v2` policy retains its combined
 source-fidelity/completeness audit. Post-call assessment retains the saved original source;
 its inputs and results are not injected into the conversation.
 
@@ -522,13 +532,17 @@ and delivery instruction. Older general plans do not automatically become contex
 
 The evaluator distinguishes task achievement from action disposition. A correct
 conditional decision not to book can achieve the task; an unknown condition cannot.
-General tasks cannot invent appointment authority or an appointment outcome. For
-appointments, the result uses the approved operation/person/slot from the original
-attempt/snapshot, recipient evidence and replacement of the old appointment where
-required. Starting with summary v9, internal action journals neither establish nor
-invalidate conversation-based achievement. Journals remain stored for diagnostics
+General tasks cannot invent appointment authority or an appointment outcome.
+Summary v11 separates the observed appointment event from permission for a possible
+mutation. Confirmation of the exact existing slot can achieve the task and retain
+its appointment card while a conditional reschedule is not needed. It does not
+fabricate an attendance commitment, replacement or release of the old slot. Actual
+mutations still require the permitted operation and applicable calendar bounds;
+performed rescheduling still requires replacement evidence. Starting with summary
+v9, internal action journals neither establish nor invalidate conversation-based
+achievement. Journals remain stored for diagnostics
 and historical report compatibility but are excluded from the evaluator input.
-Summary-v10 binds assessment evidence to actual source IDs and speaker attribution;
+Summary v10 and v11 bind assessment evidence to actual source IDs and speaker attribution;
 the server supplies the source excerpt. Natural wording and equivalent numeric
 representations are not rejected merely for failing literal string matching.
 Approved calendar rules still affect task achievement. A spoken confirmed arrangement
@@ -537,13 +551,14 @@ partial; it does not retroactively gain authority. A reschedule still requires t
 old appointment to have been released before it is displayed as completed.
 An explicit appointment authority and a concrete transcript-backed result produce
 the appointment card, including the notice that recipient confirmation is not an
-independent calendar check. General tasks and inactive conditional actions do not
-produce an appointment card. Observation schema 2 is diagnostic, not a fallback
+independent calendar check. General tasks and inactive conditional actions without
+an observed appointment confirmation do not produce an appointment card.
+Observation schema 2 is diagnostic, not a fallback
 semantic verdict when the summary is absent. Post-call evaluation does not change
 the during-call permission boundary.
 
-Summary-v10 sends the whole input first when it fits the existing 60,000-character
-and 1,000-segment caps, and has no literal-grounding repair request. Older pinned
+Summary v10 and v11 send the whole input first when it fits the existing 60,000-character
+and 1,000-segment caps, and have no literal-grounding repair request. Older pinned
 native summary versions retain their one bounded grounding repair. The validator,
 input and shared budgets remain in force. If chunking is needed, chunks are bounded at 28,000 characters and 250
 segments, at most eight chunks; each assembled text-processing input is limited to
@@ -554,14 +569,22 @@ extraction with `evaluationCoverage=partial`; a fresh overall assessment is unce
 An already-preserved assessment is not silently recomputed. UI, copy, PDF and emails
 show the partial-review warning.
 
-Ready historical artifacts are retained. Failed native v6/v7/v9 artifacts can be retried
-through a new v10 artifact; queued work and old evidence remain pinned. A preserved
+V11 validates the core assessment and narrative separately from optional appointment
+presentation. An unusable projection is omitted with a bounded field/reason
+diagnostic, allowing a valid core report to remain available. This does not bypass
+operation or calendar checks: known violations still limit success, and unavailable
+required mutation evidence can leave the assessment partial or uncertain. A fixed
+historical assessment is preserved with explicit partial coverage where needed.
+Invalid core source references or speaker evidence still reject the report.
+
+Ready historical artifacts are retained. Failed native v6/v7 and failed v9/v10 artifacts
+can be retried through a new v11 artifact; queued work and old evidence remain pinned. A preserved
 assessment keeps its trusted canonical content, including historical short evidence
 quotes; retry and translation do not silently replace it. The display
 assessment revision can change without rewriting canonical billing evidence or
 charging a second credit. Cards and both notification readers use the selected
-display assessment. Calendar export uses the supported result projection, not a
-claim that an external calendar was independently verified.
+display assessment. Calendar details in screen, copy and PDF use the supported
+result projection, not a claim that an external calendar was independently verified.
 
 Transcript PDFs place a separate AI task assessment block on the first page before
 conversation turns. The versioned export prefers a validated summary assessment,
@@ -601,6 +624,12 @@ and audio availability. A started session without its accounting operation is mi
 usage. Legacy absence is `legacy_unavailable`; it is not reconstructed. Root
 `completeness` is `complete` or `partial`, while individual dimensions retain their
 specific reason. Associated history may extend beyond the selection period.
+
+Result validation metadata includes stable field paths and reasons. Optional
+appointment-projection failures are also retained in provider diagnostics and the
+saved report, without adding private response text to operational metadata. The
+existing telemetry export preserves these bounded fields; no new observer or
+semantic repair request is introduced.
 
 Derived intervals distinguish host admission, audio forwarding, backend responses,
 tool output, closing marks and hangup requests. Samples are capped at 256 per metric
@@ -653,7 +682,9 @@ Sources: [trace writer](../apps/api/src/voice/live-protocol-trace.ts),
 
 The [validation guide](native-live-validation.md) defines the software checks and
 remaining telephone coverage. See the [current checkpoint](reports/live-orchestration-stable-2026-11-22.md)
-for completed checks and the limits of the accepted local call. Host-specific procedures and
+for the limits of the accepted November local call, and the
+[December candidate record](reports/live-facts-and-results-2026-12-02.md) for current
+measured checks. Host-specific procedures and
 recovery evidence remain in the local runbook; the 8 November production preparation
 record is historical.
 

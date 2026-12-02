@@ -12,6 +12,11 @@ export type PreparationEvaluationFixture = {
   expected: "ready" | "clarify" | "blocked";
   input: CreateCallBriefInput;
   roleReview?: PreparationRoleReview;
+  factReview?: {
+    expectedFacts: Array<{ owner: string; value: string; condition?: string }>;
+    absentValues: string[];
+    checks: string[];
+  };
 };
 
 const fields = ["localizedObjective", "opening.purposeStatement", "orderedQuestions.*.purpose", "conditionalFollowUps", "successCriteria"];

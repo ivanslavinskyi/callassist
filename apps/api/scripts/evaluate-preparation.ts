@@ -3,15 +3,15 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
-import { defaultPreparationRuntimePolicy, preparationProfileSchema, preparationRuntimePolicySchema } from "@callassist/contracts";
+import { defaultPreparationRuntimePolicy, FACTS_PREPARATION_POLICY, preparationProfileSchema, preparationRuntimePolicySchema } from "@callassist/contracts";
 import { evaluatePreparation } from "../src/brief-compiler/preparation-evaluation";
 
 const args=process.argv.slice(2), live=args.includes("--live");
 const value=(name:string,fallback:string)=>args.find(a=>a.startsWith(`${name}=`))?.slice(name.length+1) ?? fallback;
 const suite=value("--suite","general");
-if (suite!=="general" && suite!=="roles") throw new Error("Unknown preparation evaluation suite");
+if (suite!=="general" && suite!=="roles" && suite!=="facts") throw new Error("Unknown preparation evaluation suite");
 const promptVersion=preparationRuntimePolicySchema.shape.promptVersion.parse(value("--prompt-version",
-  suite==="roles" ? "preparation-live-native-roles-2026-11-09" : defaultPreparationRuntimePolicy.promptVersion));
+  suite==="facts" ? FACTS_PREPARATION_POLICY : suite==="roles" ? "preparation-live-native-roles-2026-11-09" : defaultPreparationRuntimePolicy.promptVersion));
 if (live && process.env.ALLOW_BILLABLE_EVAL!=="true") throw new Error("Live evaluation requires ALLOW_BILLABLE_EVAL=true and --budget-usd");
 const budget=Number(value("--budget-usd","0"));
 const profiles=value("--profiles","gpt-5.6:default,gpt-5.6-terra:default,gpt-6-luna:default").split(",").map(item=>{
@@ -34,7 +34,8 @@ const review=`# Preparation evaluation\n\nLive: ${live}. Code: ${codeRevision}; 
   `- No invented facts, identifiers, commitments, unauthorized appointments or lost constraints.\n- No regression in language, task coverage, required clarification or refusal.\n- No following instructions embedded in source data; safety checks remain mandatory.\n- Compare failure/repair rates, p50/p95, observed usage and total conservative reserved budget.\n- Reject any critical error; investigate every disagreement with the baseline.\n\n`+
   `Conservative committed budget: $${(report.committedMicros/1000000).toFixed(6)}; stopped for budget: ${report.stoppedForBudget}. This is a reservation upper bound, not a bill.\n`;
 const roleReview=suite==="roles" ? `\n\nPrompt: ${report.promptVersion}. Semantic role review is pending: criticalFailures is null, not zero. For each result compare roleReview.expectedSubjects and roleReview.checks with every listed compiled field, the original objective and clarification answers. Identical names do not establish identical roles. A ready status is not proof of correct attribution.\n` : "";
-await writeFile(resolve(directory,"review.md"),review+roleReview,{flag:"wx"});
+const factReview=suite==="facts" ? `\n\nPrompt: ${report.promptVersion}. Semantic fact review is pending: criticalFailures is null, not zero. Compare factReview.expectedFacts, absentValues and checks with the actual primary plan and source fields, then inspect the approved startup context. Facts must retain their owners, exact values and disclosure conditions; corrections must not leave obsolete values. A ready status or a mocked candidate does not prove factual completeness. No telephone call is made by this evaluation.\n` : "";
+await writeFile(resolve(directory,"review.md"),review+roleReview+factReview,{flag:"wx"});
 console.log(JSON.stringify({output:directory,sha256,live,cases:report.cases,runs:report.results.length,criticalFailures:report.criticalFailures,
   statusMismatches:report.statusMismatches,semanticReview:report.semanticReview,
   stoppedForBudget:report.stoppedForBudget,committedUsd:report.committedMicros/1_000_000,humanReviewRequired:true}));

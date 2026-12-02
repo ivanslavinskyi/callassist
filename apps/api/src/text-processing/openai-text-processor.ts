@@ -126,7 +126,7 @@ export class OpenAITextProcessor implements TextProcessor {
         requestCreatedMs:null,socketWriteMs:null,requestBodySentMs:null,responseHeadersMs:null,bodyReadMs:null,failurePhase:null,networkErrorCode:null,
         providerProcessingMs:null,remainingRequests:null,remainingTokens:null,
         textValidation:{version:1,kind:input.kind,nativeFormat:input.kind==="call_summary"?input.nativeFormat??null:null,
-          repair:groundingRepairPath?"grounding":"none",repairFieldPath:groundingRepairPath??null,validationCode:null,validationFieldPath:null}}
+          repair:groundingRepairPath?"grounding":"none",repairFieldPath:groundingRepairPath??null,validationCode:null,validationFieldPath:null,validationReason:null}}
     };
     let failure: TextProcessingError | null = null;
     let output: TextProcessingPayload | null = null;
@@ -161,7 +161,9 @@ export class OpenAITextProcessor implements TextProcessor {
         result.actualServiceTier = typeof envelope.service_tier === "string" ? envelope.service_tier : null;
         result.usage = parseOpenAITextTokenUsage(envelope.usage);
         try {
-          output = validateTextProcessingOutput(input, JSON.parse(responseText(envelope)), options);
+          output = validateTextProcessingOutput(input, JSON.parse(responseText(envelope)), {legacyReviewValidation:options.legacyReviewValidation});
+          if ("appointmentProjectionIssue" in output && output.appointmentProjectionIssue)
+            result.diagnostics!.textValidation!.projectionIssue = output.appointmentProjectionIssue;
           result.outcome = "succeeded";
         } catch (cause) {
           result.outcome = "invalid_response";
@@ -169,6 +171,12 @@ export class OpenAITextProcessor implements TextProcessor {
             result.validationCode = cause.validationCode;
             result.diagnostics!.textValidation!.validationCode=cause.validationCode;
             result.diagnostics!.textValidation!.validationFieldPath=cause.fieldPath??null;
+            result.diagnostics!.textValidation!.validationReason=cause.reason??"invalid_output";
+          } else {
+            result.validationCode = "TEXT_INVALID_SCHEMA";
+            result.diagnostics!.textValidation!.validationCode = "TEXT_INVALID_SCHEMA";
+            result.diagnostics!.textValidation!.validationFieldPath = "payload";
+            result.diagnostics!.textValidation!.validationReason = cause instanceof SyntaxError ? "invalid_json" : "invalid_output";
           }
           failure = new TextProcessingError("TEXT_RESPONSE_INVALID", { cause });
         }

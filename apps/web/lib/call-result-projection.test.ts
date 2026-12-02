@@ -1,4 +1,4 @@
-import type { CallBrief, CallTextArtifact, FinalTranscriptRevision } from "@callassist/contracts";
+import { nativeAuthorityFromLegacy, type CallBrief, type CallTextArtifact, type FinalTranscriptRevision } from "@callassist/contracts";
 import { describe, expect, it } from "vitest";
 import { appointmentResultState, currentResultArtifact, displayedResultTranscript, evidencedSummary, translatedTranscript } from "./call-result-projection";
 import { buildDerivedTranscriptCopyText, buildDerivedTranscriptPdfDefinition } from "./derived-transcript-export";
@@ -40,7 +40,7 @@ describe("revision-bound call results", () => {
     const foreign = { ...input, appointmentAction: { ...action, callAttemptId: "foreign-attempt" } };
     expect(buildDerivedTranscriptCopyText(foreign)).not.toContain(appointmentResultMessages.ru.unresolved);
     expect(JSON.stringify(buildDerivedTranscriptPdfDefinition(foreign))).not.toContain(appointmentResultMessages.ru.unresolved);
-    for (const summaryGeneratorVersion of ["summary-v9:test","summary-v10:test"]) {
+    for (const summaryGeneratorVersion of ["summary-v9:test","summary-v10:test","summary-v11:test"]) {
       const conversation={...input,summaryGeneratorVersion,summary:{schemaVersion:3 as const,appointmentExtraction:{candidates:[],conditions:[]},overview:[],findings:[],nextSteps:[],unresolved:[]}};
       expect(buildDerivedTranscriptCopyText(conversation)).not.toContain(appointmentResultMessages.ru.unresolved);
       expect(JSON.stringify(buildDerivedTranscriptPdfDefinition(conversation))).not.toContain(appointmentResultMessages.ru.unresolved);
@@ -53,7 +53,7 @@ describe("revision-bound call results", () => {
     expect(appointmentResultState(action, { ...revision, callAttemptId: action.callAttemptId })).toBe("unresolved");
     expect(appointmentResultState({ ...action, state: "confirmed" }, { ...revision, callAttemptId: action.callAttemptId })).toBe("confirmed");
   });
-  it.each(["summary-v9:test", "summary-v10:test"])("reads a conversation appointment result from %s", generatorVersion => {
+  it.each(["summary-v9:test", "summary-v10:test", "summary-v11:test"])("reads a conversation appointment result from %s", generatorVersion => {
     const source = {...revision, callAttemptId:"attempt", segments:[{...revision.segments[0]!, role:"recipient" as const}]};
     const payload = {schemaVersion:3 as const, appointmentExtraction:{candidates:[],conditions:[]},overview:[],findings:[],nextSteps:[],unresolved:[],
       appointmentResult:{operation:"book" as const,representedPerson:"Alex Example",date:"2026-11-25",startTime:"10:00",timeZone:"Europe/Zurich",status:"confirmed" as const,sourceSegmentIds:[source.segments[0].id]}};
@@ -79,6 +79,41 @@ describe("revision-bound call results", () => {
       expect(displayedResultTranscript(revision, unavailable, "translated")).toEqual({
         translation: null, transcript: revision, view: "original"
       });
+    }
+  });
+
+  it("reads and exports a confirmed existing appointment without treating fallback permission as the result", () => {
+    const source: FinalTranscriptRevision = { ...revision, callAttemptId:"attempt", text:"Yes, the existing appointment is confirmed.",
+      segments:[{...revision.segments[0]!, role:"recipient", text:"Yes, the existing appointment is confirmed."}] };
+    const authority = nativeAuthorityFromLegacy({operation:"book",serviceDescription:"Consultation",providerScope:"called_recipient",timeZone:"Europe/Zurich",
+      windows:[{date:"2027-02-05",startTime:"09:00",endTime:"17:00"}],selection:"first_matching",maxAppointments:1,financialPolicy:"no_new_financial_terms"});
+    authority.operation="reschedule";
+    authority.existingAppointment={date:"2027-02-04",startTime:"13:00",reference:null};
+    const payload = {schemaVersion:3 as const, appointmentExtraction:{candidates:[],conditions:[]},
+      overview:[{label:"Appointment",text:"The existing appointment is confirmed; no reschedule was needed.",findingIds:["goal"]}],
+      findings:[{id:"goal",label:"Appointment",text:source.text,certainty:"reported" as const,sourceSegmentIds:[source.segments[0]!.id]}],nextSteps:[],unresolved:[],
+      appointmentResult:{operation:"confirm_existing" as const,representedPerson:"Alex Example",date:"2027-02-04",startTime:"13:00",timeZone:"Europe/Zurich",status:"confirmed" as const,sourceSegmentIds:[source.segments[0]!.id]}};
+    const artifact: CallTextArtifact = {...translation,kind:"call_summary",generatorVersion:"summary-v11:grounded-v3:test",payload,compilationId:"compilation",contextHash:"c".repeat(64),
+      sourceContext:{version:3,callAttemptId:source.callAttemptId!,transcriptRevisionId:source.id,transcriptSourceHash:source.sourceHash,
+        compilationId:"compilation",compilationSnapshotHash:"d".repeat(64),callCreatedAt:source.createdAt,callConnectedAt:null,callEndedAt:null,
+        approvedAt:source.createdAt,actionEvidence:null,representedPerson:"Alex Example",appointmentAuthorization:null,
+        nativeAppointmentAuthorization:authority,nativeAppointmentAction:null}};
+    expect(evidencedSummary(artifact,source)).toEqual(payload);
+    for (const generatorVersion of ["summary-v9:test","summary-v10:test"])
+      expect(evidencedSummary({...artifact,generatorVersion},source)).toBeNull();
+    for (const result of [{...payload.appointmentResult,representedPerson:"Someone else"}, {...payload.appointmentResult,sourceSegmentIds:["foreign"]}])
+      expect(evidencedSummary({...artifact,payload:{...payload,appointmentResult:result}},source)).toBeNull();
+    expect(evidencedSummary(artifact,{...source,segments:[{...source.segments[0]!,role:"assistant"}]})).toBeNull();
+    const omitted = {...payload,appointmentResult:undefined,
+      appointmentProjectionIssue:{fieldPath:"appointmentExtraction.candidates.0.sourceSegmentIds",reason:"unknown_source"}};
+    expect(evidencedSummary({...artifact,payload:omitted},source)?.findings).toEqual(payload.findings);
+    expect(evidencedSummary({...artifact,payload:{...omitted,findings:[{...payload.findings[0]!,sourceSegmentIds:["foreign"]}]}},source)).toBeNull();
+    const input = {brief:{recipientName:"Office",locale:"en-GB"} as CallBrief,revision:source,segments:source.segments,text:source.text,
+      translationLanguage:null,uiLocale:"en" as const,summary:payload,summaryGeneratorVersion:artifact.generatorVersion,
+      appointmentAction:{callAttemptId:source.callAttemptId!,state:"uncertain" as const,delivery:null}};
+    for (const output of [buildDerivedTranscriptCopyText(input),JSON.stringify(buildDerivedTranscriptPdfDefinition(input))]) {
+      expect(output).toContain(payload.overview[0]!.text);
+      expect(output).not.toContain(appointmentResultMessages.en.unresolved);
     }
   });
   it("switches to a ready translation only when requested and keeps both views available", () => {

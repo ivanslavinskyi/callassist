@@ -5,7 +5,7 @@ import { initialPreparationSettings, PreparationPolicyError } from "./preparatio
 import { assertPinnedLiveRuntime } from "../voice/runtime-descriptor";
 import { resolveUiLocale } from "@callassist/contracts";
 import { preparationSettingsUpdateSchema, preparationProfileAdmissionSchema, preparationProfileKey, preparationCheckpointSchema, type PreparationCheckpoint } from "@callassist/contracts";
-import { supportsSummaryAssessment, preparationTransportDiagnosticsSchema, consentDisclosureInputSchema, consentDecisionInputSchema, consentEvidenceSchema,
+import { supportsSummaryAssessment, supportsSummarySourceReferences, preparationTransportDiagnosticsSchema, consentDisclosureInputSchema, consentDecisionInputSchema, consentEvidenceSchema,
   defaultVoiceConsentRuntimePolicy, voiceConsentRuntimePolicy, voiceConsentSettingsUpdateSchema,
   type ConsentDisclosureInput, type ConsentDecisionInput, type VoiceConsentSettingsUpdate } from "@callassist/contracts";
 import { initialVoiceConsentSettings, VoiceConsentPolicyError } from "./voice-consent-policy-store";
@@ -4476,7 +4476,7 @@ export class InMemoryCallRepository implements CallRepository {
       revision.sourceHash !== artifact.sourceHash || !this.#authorizedRecordingAttempts.has(attempt.id)) throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");
     let decision;
     try { decision=validateFinalAssessment(artifact.payload.assessment,revision.segments,compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`),
-      artifact.generatorVersion.startsWith("summary-v10:") ? "source_references" : undefined); }
+      supportsSummarySourceReferences(artifact.generatorVersion) ? "source_references" : undefined); }
     catch {throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");}
     const prior=this.#assessments.get(attempt.id);
     if (artifact.contextHash) this.#assessmentRevisions.set(artifact.id, { callAttemptId: attempt.id, compilationId: artifact.compilationId!,

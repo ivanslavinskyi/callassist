@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { DurableJobWorker } from "../jobs/durable-job-worker";
-import { normalizeCreateCallBriefInput, type CallAssessmentDecision, type CallSummaryPayload, type TerminalDecision } from "@callassist/contracts";
+import { normalizeCreateCallBriefInput, supportsConversationSummary, type CallAssessmentDecision, type CallSummaryPayload, type TerminalDecision } from "@callassist/contracts";
 import { DeterministicBriefCompiler } from "../brief-compiler/brief-compiler";
 import { originalPlanReview } from "../test-helpers/original-plan-review";
 import type { CallRepository } from "./call-repository";
@@ -53,7 +53,7 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     expect(job.textArtifactId).toBe(artifact.id);
     const lease={jobId:job.id,workerId:job.leaseOwner!,checkedAt:new Date().toISOString(),generation:job.generation,attemptNumber:job.attemptCount};
     await r.claimTextArtifact(artifact.id,lease);
-    if (/^summary-v(?:9|10):/.test(generatorVersion)) {
+    if (supportsConversationSummary(generatorVersion)) {
       const context=await buildSummarySourceContext(r,artifact);
       await r.freezeTextArtifactContext(artifact.id,context,lease);
       payload=composeCalendarSummary({...payload,schemaVersion:3,appointmentExtraction:{candidates:[],conditions:[]},unresolvedDetails:[]},context,artifact.targetLanguage,generatorVersion);
@@ -104,7 +104,7 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     expect(facts.lifecycle?.goals?.[category==="task_answer"?"achieved":"notAchieved"]).toBe(1);
     expect(facts.userGoalFeedback).toEqual({yes:0,partly:0,no:0,notProvided:1});
   });
-  it.each(["summary-v4", "summary-v5", "summary-v6", "summary-v7", "summary-v8", "summary-v9", "summary-v10"])("freezes a %s context and publishes an immutable assessment revision without rebilling", async version => {
+  it.each(["summary-v4", "summary-v5", "summary-v6", "summary-v7", "summary-v8", "summary-v9", "summary-v10", "summary-v11"])("freezes a %s context and publishes an immutable assessment revision without rebilling", async version => {
     const f = await fixture(); await f.r.updateStatus(f.brief.id,"completed");
     const old = await final(f); await f.r.completeTextArtifact(old.artifact.id,old.payload,old.lease);
     await f.r.completeDurableJob(old.lease.jobId,old.lease.workerId,new Date().toISOString());
@@ -161,7 +161,7 @@ export function finalAssessmentSuite(make:()=>Promise<{repository:CallRepository
     expect((await f.r.getCreditUsage(f.owner)).transactions.filter(t=>t.type==="call_charge")).toHaveLength(0);
     expect((await f.r.getTextArtifact(f.brief.id,v.artifact.id))?.status).toBe("processing");
   });
-  it.each(["summary-v9","summary-v10"])("preserves source binding and canonical quotes when publishing %s",async version=>{
+  it.each(["summary-v9","summary-v10","summary-v11"])("preserves source binding and canonical quotes when publishing %s",async version=>{
     const f=await fixture();await f.r.updateStatus(f.brief.id,"completed");
     const v=await final(f,"task_answer",`${version}:grounded-v3:openai:fixture`);
     for(const answerSegmentId of ["foreign-segment",v.revision.segments[0]!.id]) {

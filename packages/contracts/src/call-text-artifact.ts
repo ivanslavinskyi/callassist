@@ -37,6 +37,11 @@ export const callSummaryPayloadSchema = z.strictObject({
     reason: z.literal("conversation_evidence"), text: z.string().min(1).max(4000) })).max(30).optional(),
   calendar: z.union([archivedSummaryCalendarSchema, summaryCalendarSchema]).optional(),
   appointmentResult: summaryAppointmentResultSchema.optional(),
+  // Server diagnostic for an omitted optional presentation; never model prose.
+  appointmentProjectionIssue: z.strictObject({
+    fieldPath: z.string().min(1).max(160).regex(/^[A-Za-z0-9_.]+$/),
+    reason: z.string().min(1).max(120).regex(/^[a-z][a-z0-9_]*$/)
+  }).optional(),
   assessment: z.union([archivedSummaryAssessmentSchema, callAssessmentDecisionSchema]).optional(),
   overview: z.array(z.strictObject({
     label: z.string().trim().min(1).max(160).nullable(), text: z.string().trim().min(1).max(1200),

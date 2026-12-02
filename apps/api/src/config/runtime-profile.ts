@@ -7,8 +7,8 @@ export const runtimeProfiles = {
     runtimeVersion: "live-plan-only-2026-11-12.2", minimumMigration: "0116_preparation_validation_events.sql"
   },
   native_v2_autonomy: {
-    name: "native_v2_autonomy", release: "native-v2-autonomy-2026-11-22-v2", mode: "live_native_v2",
-    experiment: "native_v2", promptVersion: "preparation-live-autonomous-2026-11-22",
+    name: "native_v2_autonomy", release: "native-v2-autonomy-2026-12-02", mode: "live_native_v2",
+    experiment: "native_v2", promptVersion: "preparation-live-autonomous-2026-12-02",
     compilerVersion: "brief-compiler-17", planSchemaVersion: "11",
     runtimeVersion: "live-owned-2026-11-22.2", minimumMigration: "0116_preparation_validation_events.sql"
   },

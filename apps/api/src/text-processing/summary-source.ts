@@ -1,4 +1,4 @@
-import { getAppointmentAuthorization, nativeAuthorityFromLegacy, summarySourceContextSchema, type CallTextArtifact, type SummarySourceContext } from "@callassist/contracts";
+import { getAppointmentAuthorization, nativeAuthorityFromLegacy, summarySourceContextSchema, supportsConversationSummary, type CallTextArtifact, type SummarySourceContext } from "@callassist/contracts";
 import { CallRepositoryError, type CallRepository } from "../storage/call-repository";
 import { textPayloadHash } from "../storage/call-text-repository";
 
@@ -23,7 +23,7 @@ export async function buildSummarySourceContext(repository: CallRepository, arti
     compilationSnapshotHash: compilation.snapshotHash, transcriptRevisionId: source.id, transcriptSourceHash: source.sourceHash,
     callCreatedAt: attempt.startedAt, callConnectedAt: connected?.occurredAt ?? null, callEndedAt: attempt.endedAt,
     approvedAt: attempt.executionSnapshot?.approvedAt ?? compilation.approvedAt,
-    ...(/^summary-v(?:9|10):/.test(artifact.generatorVersion) ? {representedPerson: compilation.rawBrief.representedPerson} : {}),
+    ...(supportsConversationSummary(artifact.generatorVersion) ? {representedPerson: compilation.rawBrief.representedPerson} : {}),
     appointmentAuthorization: getAppointmentAuthorization(compilation.compiledBrief),
     actionEvidence: action ? { id: action.id, version: action.version, state: action.state,
       date: action.proposal.date, startTime: action.proposal.startTime, timeZone: action.proposal.timeZone } : null });

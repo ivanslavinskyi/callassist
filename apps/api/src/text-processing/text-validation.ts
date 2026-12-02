@@ -1,4 +1,4 @@
-import { validateFinalAssessment } from "../credits/final-assessment";
+import { FinalAssessmentValidationError, validateFinalAssessment } from "../credits/final-assessment";
 import { nativeSummaryAuthority,hasNativeSummaryContext } from "./native-summary";
 import {
   callSummaryPayloadSchema,
@@ -7,7 +7,8 @@ import {
   textLanguageSchema,
   transcriptTranslationPayloadSchema
 } from "@callassist/contracts";
-import { summarySourceContextSchema, type AppointmentExtraction } from "@callassist/contracts";
+import { appointmentExtractionSchema, summarySourceContextSchema, type AppointmentExtraction, type CallSummaryPayload } from "@callassist/contracts";
+import { composeCalendarSummary } from "./summary-calendar";
 import { protectedIdentifiers } from "../brief-compiler/brief-compiler";
 import {
   MAX_TEXT_PROCESSING_SOURCE_CHARACTERS,
@@ -20,12 +21,14 @@ import {
 
 type JsonRecord = Record<string, unknown>;
 function record(value: unknown): JsonRecord {
-  if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid("TEXT_INVALID_SCHEMA", "payload", "expected_object");
   return value as JsonRecord;
 }
-function invalid(code: TextValidationError["validationCode"] = "TEXT_INVALID_SCHEMA"): never { throw new TextValidationError(code); }
+function invalid(code: TextValidationError["validationCode"] = "TEXT_INVALID_SCHEMA", fieldPath = "payload", reason = "invalid_structure"): never {
+  throw new TextValidationError(code, fieldPath, reason);
+}
 function keys(value: JsonRecord, expected: string[]) {
-  if (Object.keys(value).length !== expected.length || expected.some((key) => !(key in value))) invalid();
+  if (Object.keys(value).length !== expected.length || expected.some((key) => !(key in value))) invalid("TEXT_INVALID_SCHEMA", "payload", "unexpected_fields");
 }
 function nonempty(value: unknown, maximum = 24_000): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maximum;
@@ -79,7 +82,7 @@ export function validateTextProcessingInput(input: TextProcessingInput): void {
 export function validateTextProcessingOutput(
   input: TextProcessingInput,
   value: unknown,
-  options: Pick<TextProcessingRunOptions, "legacyReviewValidation"> = {}
+  options: Pick<TextProcessingRunOptions, "legacyReviewValidation" | "trustedStoredOutput"> = {}
 ): TextProcessingPayload {
   const payload = record(value);
   if (input.kind === "plan_review" || input.kind === "clarification_review") {
@@ -96,18 +99,32 @@ export function validateTextProcessingOutput(
     const segments = input.segments.map((segment, index) => ({ ...segment, text: translated[index]!.text }));
     return transcriptTranslationPayloadSchema.parse({ segments, text: segments.map((segment) => segment.text).join("\n") });
   }
-  if (input.kind !== "call_summary") invalid();
-  const parsed = callSummaryPayloadSchema.safeParse(payload);
-  if (!parsed.success || parsed.data.findings.length !== input.checks.length) invalid();
+  if (input.kind !== "call_summary") invalid("TEXT_INVALID_SCHEMA", "kind", "unsupported_kind");
+  const observed = input.appointmentResultBasis === "observed";
+  if (payload.appointmentProjectionIssue !== undefined && !options.trustedStoredOutput) invalid("TEXT_INVALID_SCHEMA", "appointmentProjectionIssue", "server_owned_field");
+  // Validate the independently useful report first. v11 calendar extraction is
+  // optional presentation; its malformed fields cannot hide valid core evidence.
+  const parsed = callSummaryPayloadSchema.safeParse(observed && input.sourceContext
+    ? {...payload, appointmentExtraction: {candidates: [], conditions: []}} : payload);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    invalid("TEXT_INVALID_SCHEMA", issue?.path.join(".") || "payload", issue?.code === "custom" ? "invalid_evidence_structure" : "schema_mismatch");
+  }
+  if (parsed.data.findings.length !== input.checks.length) invalid("TEXT_INVALID_SCHEMA", "findings", "check_count_mismatch");
   const summary = parsed.data;
-  if (summary.appointmentResult) invalid();
+  if (summary.appointmentResult) invalid("TEXT_INVALID_SCHEMA", "appointmentResult", "server_owned_field");
   if (input.sourceContext) {
-    if (summary.schemaVersion !== 3 || !summary.appointmentExtraction || summary.calendar || summary.appointmentResult || !summary.unresolvedDetails || summary.unresolved.length) invalid();
-    validateAppointmentExtraction(input, summary.appointmentExtraction);
-    if (summary.unresolvedDetails.some(d => !input.checks.some(c => c.id === d.checkId))) invalid("TEXT_INVALID_REFERENCES");
-  } else if (summary.schemaVersion !== 2 || summary.calendar) invalid();
+    if (summary.schemaVersion !== 3) invalid("TEXT_INVALID_SCHEMA", "schemaVersion", "unsupported_summary_version");
+    if (!summary.appointmentExtraction) invalid("TEXT_INVALID_SCHEMA", "appointmentExtraction", "missing_extraction");
+    if (summary.calendar) invalid("TEXT_INVALID_SCHEMA", "calendar", "server_owned_field");
+    if (!summary.unresolvedDetails) invalid("TEXT_INVALID_SCHEMA", "unresolvedDetails", "missing_unresolved_details");
+    if (summary.unresolved.length) invalid("TEXT_INVALID_SCHEMA", "unresolved", "use_unresolved_details");
+    if (!observed) validateAppointmentExtraction(input, summary.appointmentExtraction);
+    for (const [index, detail] of summary.unresolvedDetails.entries()) if (!input.checks.some(c => c.id === detail.checkId))
+      invalid("TEXT_INVALID_REFERENCES", `unresolvedDetails.${index}.checkId`, "unknown_check");
+  } else if (summary.schemaVersion !== 2 || summary.calendar) invalid("TEXT_INVALID_SCHEMA", "schemaVersion", "missing_source_context");
   if (input.assessmentMode) {
-    if (!summary.assessment) invalid();
+    if (!summary.assessment) invalid("TEXT_INVALID_ASSESSMENT", "assessment", "missing_assessment");
     const criteria=input.checks.filter(c=>c.id.startsWith("criterion.")).map(c=>c.id);
     const binding=input.narrativeValidation === "references" ? "source_references" as const : undefined;
     let fixed=input.fixedAssessment;
@@ -115,39 +132,39 @@ export function validateTextProcessingOutput(
       summary.assessment = validateFinalAssessment(summary.assessment,input.segments,criteria,binding);
       if(input.assessmentMode==="preserve"&&binding)fixed=validateFinalAssessment(fixed,input.segments,criteria,binding);
     }
-    catch { invalid("TEXT_INVALID_ASSESSMENT"); }
+    catch (error) { invalid("TEXT_INVALID_ASSESSMENT", error instanceof FinalAssessmentValidationError ? error.fieldPath : "assessment", error instanceof FinalAssessmentValidationError ? error.reason : "invalid_assessment_structure"); }
     if (input.assessmentMode === "preserve") {
-      if(JSON.stringify(summary.assessment)!==JSON.stringify(fixed))invalid("TEXT_INVALID_FIXED_ASSESSMENT");
+      if(JSON.stringify(summary.assessment)!==JSON.stringify(fixed))invalid("TEXT_INVALID_FIXED_ASSESSMENT", "assessment", "fixed_assessment_changed");
       // Canonicalize only for comparison; an immutable saved excerpt stays intact.
       if(binding)summary.assessment=structuredClone(input.fixedAssessment!);
     }
-  } else if (summary.assessment) invalid();
+  } else if (summary.assessment) invalid("TEXT_INVALID_ASSESSMENT", "assessment", "unexpected_assessment");
   if (input.extraction && !input.sourceContext && ["findings", "nextSteps", "unresolved"].some(key =>
-    JSON.stringify(summary[key as keyof typeof summary]) !== JSON.stringify(input.extraction![key as keyof typeof summary]))) invalid();
+    JSON.stringify(summary[key as keyof typeof summary]) !== JSON.stringify(input.extraction![key as keyof typeof summary]))) invalid("TEXT_INVALID_SCHEMA", "extraction", "saved_extraction_changed");
   const sourceIds = new Set(input.segments.map((segment) => segment.id));
   const sourceTexts = new Map(input.segments.map((segment) => [segment.id, segment.text]));
   // Conversation assessment owns prose meaning. Literal digit matching rejects
   // valid translations and formatting without proving that a claim is true.
   // Keep the historical policy for queued summaries from earlier generators.
   const checkNarrativeLiterals = input.narrativeValidation !== "references";
-  const evidence = (ids: string[]) => {
-    if (ids.some(id => !sourceIds.has(id))) invalid("TEXT_INVALID_REFERENCES");
+  const evidence = (ids: string[], fieldPath: string) => {
+    if (ids.some(id => !sourceIds.has(id))) invalid("TEXT_INVALID_REFERENCES", fieldPath, "unknown_source");
     return ids.map(id => sourceTexts.get(id)!).join("\n");
   };
   for (const [index, finding] of summary.findings.entries()) {
-    if (finding.id !== input.checks[index]!.id) invalid("TEXT_INVALID_REFERENCES");
-    const cited = evidence(finding.sourceSegmentIds);
+    if (finding.id !== input.checks[index]!.id) invalid("TEXT_INVALID_REFERENCES", `findings.${index}.id`, "check_order_mismatch");
+    const cited = evidence(finding.sourceSegmentIds, `findings.${index}.sourceSegmentIds`);
     const unknownContext = finding.certainty === "unknown" ? input.checks[index]!.text : "";
     if (checkNarrativeLiterals) assertGroundedIdentifiers(`${finding.label}\n${finding.text}`, `${cited}\n${unknownContext}`, `findings.${index}`);
   }
   for (const [index, item] of summary.overview.entries()) {
     const findings = summary.findings.filter(finding => item.findingIds.includes(finding.id));
-    const cited = evidence([...new Set(findings.flatMap(finding => finding.sourceSegmentIds))]);
+    const cited = evidence([...new Set(findings.flatMap(finding => finding.sourceSegmentIds))], `overview.${index}.findingIds`);
     // A shortened result must retain the same evidence boundary as its detailed findings.
     if (checkNarrativeLiterals) assertGroundedIdentifiers(`${item.label ?? ""}\n${item.text}`, cited, `overview.${index}`);
   }
   for (const [index, step] of summary.nextSteps.entries()) {
-    const cited = evidence(step.sourceSegmentIds);
+    const cited = evidence(step.sourceSegmentIds, `nextSteps.${index}.sourceSegmentIds`);
     if (checkNarrativeLiterals) assertGroundedIdentifiers(step.text, cited, `nextSteps.${index}`);
   }
   if (checkNarrativeLiterals) {
@@ -155,50 +172,113 @@ export function validateTextProcessingOutput(
     for (const item of summary.unresolved) assertGroundedIdentifiers(item, fullSource);
     for (const item of summary.unresolvedDetails ?? []) assertGroundedIdentifiers(item.text, fullSource);
   }
+  if (observed && input.sourceContext) {
+    if (options.trustedStoredOutput && summary.appointmentProjectionIssue) return summary;
+    let typedExtraction: AppointmentExtraction | undefined;
+    try {
+      const extraction = appointmentExtractionSchema.safeParse(payload.appointmentExtraction);
+      if (!extraction.success) invalid("TEXT_INVALID_SCHEMA", `appointmentExtraction${extraction.error.issues[0]?.path.length ? "." + extraction.error.issues[0]!.path.join(".") : ""}`, "schema_mismatch");
+      typedExtraction = extraction.data;
+      validateAppointmentExtraction(input, extraction.data);
+      summary.appointmentExtraction = extraction.data;
+    } catch (error) {
+      if (!(error instanceof TextValidationError)) throw error;
+      retainAppointmentAssessmentLimits(input, summary, typedExtraction, payload.appointmentExtraction);
+      summary.appointmentExtraction = {candidates: [], conditions: []};
+      summary.appointmentProjectionIssue = {fieldPath: error.fieldPath ?? "appointmentExtraction", reason: error.reason ?? "invalid_projection"};
+    }
+  }
   return summary;
+}
+
+/** Failed presentation cannot erase a known bound violation or certify a mutation
+ * whose mechanical checks are unavailable. Reuse the normal projector only for
+ * downgrades; unsupported optional citations never establish success. */
+function retainAppointmentAssessmentLimits(input: Extract<TextProcessingInput, {kind: "call_summary"}>, summary: CallSummaryPayload,
+  extraction: AppointmentExtraction | undefined, raw: unknown) {
+  const native = nativeSummaryAuthority(input);
+  const authority = native ?? input.sourceContext?.appointmentAuthorization;
+  if (!authority || !input.sourceContext) return;
+  const rawOutcome = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as JsonRecord).nativeOutcome : undefined;
+  const parsedOutcome = appointmentExtractionSchema.shape.nativeOutcome.safeParse(rawOutcome);
+  const outcome = parsedOutcome.success ? parsedOutcome.data : undefined;
+  const operation = outcome?.operation ?? authority.operation;
+  const noAction = outcome?.disposition === "not_required" && outcome.candidateId === null && outcome.previousAppointmentReleased === null;
+  const unverifiableMutation = !noAction && operation !== "confirm_existing";
+  let limited = unverifiableMutation;
+  if (extraction && (!native || (extraction.nativeOutcome && (extraction.nativeOutcome.disposition === "not_required" ||
+    extraction.candidates.some(c => c.id === extraction.nativeOutcome!.candidateId))))) {
+    // Conditions and presentation references are deliberately not reapplied.
+    // The projection's mandatory operation/slot/replacement checks still run.
+    const projected = composeCalendarSummary({...summary, appointmentExtraction: {...extraction, conditions: []}}, input.sourceContext, input.targetLanguage, "summary-v11:");
+    limited ||= summary.assessment?.goal.status === "achieved" && projected.assessment?.goal.status !== "achieved";
+  }
+  if (limited && input.assessmentMode !== "preserve" && summary.assessment?.goal.status === "achieved")
+    summary.assessment.goal.status = summary.assessment.conversation.status === "confirmed" ? "partial" : "uncertain";
+  if (unverifiableMutation || (limited && input.assessmentMode === "preserve")) summary.evaluationCoverage = {
+    version: 1, status: "partial", reason: "assessment_unavailable", extractedParts: 1, totalParts: 1
+  };
 }
 
 function validateAppointmentExtraction(input: Extract<TextProcessingInput, {kind: "call_summary"}>, extraction: AppointmentExtraction) {
   const native = nativeSummaryAuthority(input);
   const authority = native ?? input.sourceContext?.appointmentAuthorization;
-  if (!authority && (extraction.candidates.length || extraction.conditions.length)) invalid("TEXT_INVALID_REFERENCES");
+  const observed = input.appointmentResultBasis === "observed";
+  const fail = (path: string, reason: string): never => invalid("TEXT_INVALID_REFERENCES", `appointmentExtraction.${path}`, reason);
+  if (!authority && (extraction.candidates.length || extraction.conditions.length)) fail("candidates", "missing_authority");
   const candidates = new Map(extraction.candidates.map((c, index) => [c.id, { ...c, index }]));
-  if (candidates.size !== extraction.candidates.length) invalid("TEXT_INVALID_REFERENCES");
+  if (candidates.size !== extraction.candidates.length) fail("candidates", "duplicate_candidate");
   const sources = new Map(input.segments.map((s, index) => [s.id, { ...s, index }]));
+  const citations = (ids: string[], path: string, recipient: boolean) => {
+    if (new Set(ids).size !== ids.length) fail(path, "duplicate_source");
+    if (ids.some(id => !sources.has(id))) fail(path, "unknown_source");
+    if (recipient && !ids.some(id => sources.get(id)?.role === "recipient")) fail(path, "missing_recipient_evidence");
+  };
   for (const c of candidates.values()) {
-    if (new Set(c.sourceSegmentIds).size !== c.sourceSegmentIds.length || c.sourceSegmentIds.some(id => !sources.has(id)) ||
-        new Set(c.supersedes).size !== c.supersedes.length || c.supersedes.some(id => !candidates.has(id) || candidates.get(id)!.index >= c.index) ||
-        (c.zoneSource === "approved_plan" && c.timeZone !== authority?.timeZone) ||
-        (c.zoneSource === "unknown" && c.timeZone !== null) ||
-        (c.status === "reported_confirmed" && !c.sourceSegmentIds.some(id => sources.get(id)?.role === "recipient"))) invalid("TEXT_INVALID_REFERENCES");
+    const path = `candidates.${c.index}`;
+    citations(c.sourceSegmentIds, `${path}.sourceSegmentIds`, c.status === "reported_confirmed");
+    if (new Set(c.supersedes).size !== c.supersedes.length) fail(`${path}.supersedes`, "duplicate_candidate");
+    if (c.supersedes.some(id => !candidates.has(id) || candidates.get(id)!.index >= c.index)) fail(`${path}.supersedes`, "invalid_predecessor");
+    // v11 keeps a known conflicting zone for the calendar guard to downgrade the
+    // task; dropping that observation would conceal a real bound violation.
+    if (!observed && c.zoneSource === "approved_plan" && c.timeZone !== authority?.timeZone) fail(`${path}.timeZone`, "approved_zone_mismatch");
+    if (c.zoneSource === "unknown" && c.timeZone !== null) fail(`${path}.timeZone`, "unknown_zone_has_value");
   }
-  if (new Set(extraction.conditions.map(c => c.checkId)).size !== extraction.conditions.length) invalid("TEXT_INVALID_REFERENCES");
-  for (const c of extraction.conditions) if (!input.checks.some(check => check.id === c.checkId) ||
-    (c.candidateId !== null && !candidates.has(c.candidateId))) invalid("TEXT_INVALID_REFERENCES");
+  if (new Set(extraction.conditions.map(c => c.checkId)).size !== extraction.conditions.length) fail("conditions", "duplicate_check");
+  for (const [index, c] of extraction.conditions.entries()) {
+    if (!input.checks.some(check => check.id === c.checkId)) fail(`conditions.${index}.checkId`, "unknown_check");
+    if (c.candidateId !== null && !candidates.has(c.candidateId)) fail(`conditions.${index}.candidateId`, "unknown_candidate");
+  }
   const outcome = extraction.nativeOutcome;
-  if (!native) { if (outcome) invalid("TEXT_INVALID_REFERENCES"); return; }
-  if (!outcome || outcome.operation !== native.operation ||
-    new Set(outcome.sourceSegmentIds).size !== outcome.sourceSegmentIds.length || outcome.sourceSegmentIds.some(id => !sources.has(id)) ||
-    (outcome.candidateId !== null && !candidates.has(outcome.candidateId)) ||
-    (outcome.disposition !== "unconfirmed" && !outcome.sourceSegmentIds.some(id => sources.get(id)?.role === "recipient"))) invalid("TEXT_INVALID_REFERENCES");
-  if (outcome.operation !== "reschedule" && outcome.previousAppointmentReleased !== null) invalid("TEXT_INVALID_REFERENCES");
-  if (outcome.disposition === "confirmed" && (outcome.candidateId === null || candidates.get(outcome.candidateId)?.status !== "reported_confirmed")) invalid("TEXT_INVALID_REFERENCES");
-  if (outcome.disposition === "not_required" && (outcome.candidateId !== null || outcome.previousAppointmentReleased !== null ||
-    extraction.conditions.length > 0 || extraction.candidates.some(c => c.status === "reported_confirmed") ||
-    (input.assessmentBasis !== "conversation" && (input.sourceContext?.version === 2 || input.sourceContext?.version === 3) && input.sourceContext.nativeAppointmentAction !== null))) invalid("TEXT_INVALID_REFERENCES");
+  if (!native) { if (outcome) fail("nativeOutcome", "missing_native_authority"); return; }
+  if (!outcome) return fail("nativeOutcome", "missing_outcome");
+  if (!observed && outcome.operation !== native.operation) fail("nativeOutcome.operation", "authority_operation_mismatch");
+  citations(outcome.sourceSegmentIds, "nativeOutcome.sourceSegmentIds", outcome.disposition !== "unconfirmed");
+  if (outcome.candidateId !== null && !candidates.has(outcome.candidateId)) fail("nativeOutcome.candidateId", "unknown_candidate");
+  if (outcome.operation !== "reschedule" && outcome.previousAppointmentReleased !== null) fail("nativeOutcome.previousAppointmentReleased", "release_not_applicable");
+  if (outcome.disposition === "confirmed" && (outcome.candidateId === null || candidates.get(outcome.candidateId)?.status !== "reported_confirmed")) fail("nativeOutcome.candidateId", "missing_confirmed_candidate");
+  if (outcome.disposition === "not_required") {
+    if (outcome.candidateId !== null) fail("nativeOutcome.candidateId", "inactive_operation_has_candidate");
+    if (outcome.previousAppointmentReleased !== null) fail("nativeOutcome.previousAppointmentReleased", "inactive_operation_has_release");
+    if (extraction.conditions.length > 0) fail("conditions", "inactive_operation_has_conditions");
+    if (!observed && extraction.candidates.some(c => c.status === "reported_confirmed")) fail("candidates", "inactive_operation_has_confirmation");
+    if (input.assessmentBasis !== "conversation" && (input.sourceContext?.version === 2 || input.sourceContext?.version === 3) && input.sourceContext.nativeAppointmentAction !== null)
+      fail("nativeOutcome", "inactive_operation_has_journal");
+  }
 }
 
 function orderedTranslations(value: unknown, source: Array<{ id: string; text: string }>, checkLiterals: boolean) {
-  if (!Array.isArray(value) || value.length !== source.length) invalid();
+  if (!Array.isArray(value) || value.length !== source.length) invalid("TEXT_INVALID_SCHEMA", "translations", "item_count_mismatch");
   return value.map((entry, index) => {
     const item = record(entry);
     keys(item, ["id", "text"]);
-    if (item.id !== source[index]!.id || !nonempty(item.text)) invalid();
+    if (item.id !== source[index]!.id) invalid("TEXT_INVALID_REFERENCES", `translations.${index}.id`, "source_order_mismatch");
+    if (!nonempty(item.text)) invalid("TEXT_INVALID_SCHEMA", `translations.${index}.text`, "invalid_text_length");
     if (checkLiterals) {
       const sourceText = source[index]!.text;
       const translatedText = item.text as string;
       if (protectedIdentifiers(sourceText).some((identifier) => !translatedText.includes(identifier)) ||
-        protectedIdentifiers(translatedText).some((identifier) => !sourceText.includes(identifier))) invalid();
+        protectedIdentifiers(translatedText).some((identifier) => !sourceText.includes(identifier))) invalid("TEXT_INVALID_GROUNDING", `translations.${index}.text`, "identifier_changed");
       assertGroundedIdentifiers(translatedText, sourceText);
       assertGroundedIdentifiers(sourceText, translatedText);
     }
@@ -211,7 +291,7 @@ function assertGroundedIdentifiers(text: string, evidence: string, fieldPath?: s
   const numbers = (value: string) => value.match(/\d+(?:[.,:/-]\d+)*/g) ?? [];
   const sourceNumbers = new Set(numbers(evidence));
   if (numbers(text).some((number) => !sourceNumbers.has(number)) ||
-    protectedIdentifiers(text).some((identifier) => !evidence.includes(identifier))) throw new TextValidationError("TEXT_INVALID_GROUNDING", fieldPath);
+    protectedIdentifiers(text).some((identifier) => !evidence.includes(identifier))) throw new TextValidationError("TEXT_INVALID_GROUNDING", fieldPath ?? "narrative", "ungrounded_identifier");
 }
 
 const text = { type: "string" };
@@ -250,7 +330,7 @@ export function textOutputJsonSchema(input: TextProcessingInput) {
           checkId, kind: { type: "string", enum: ["calendar_only", "combined"] }, candidateId: { type: ["string", "null"], maxLength: 80 }
         }) },
         ...(native ? { nativeOutcome: object({
-          operation: { type: "string", enum: [native.operation] },
+          operation: { type: "string", enum: input.appointmentResultBasis === "observed" ? ["book", "confirm_existing", "reschedule", "cancel"] : [native.operation] },
           disposition: { type: "string", enum: ["confirmed", "unconfirmed", "not_required"] },
           candidateId: { type: ["string", "null"], maxLength: 80 },
           previousAppointmentReleased: { type: ["boolean", "null"] }, sourceSegmentIds: citations
@@ -281,6 +361,10 @@ export function textOutputJsonSchema(input: TextProcessingInput) {
 }
 
 export function providerTextInput(input: TextProcessingInput) {
+  if (input.kind === "call_summary" && input.extraction?.appointmentProjectionIssue) {
+    const {appointmentProjectionIssue: _diagnostic, ...extraction} = input.extraction;
+    input = {...input, extraction};
+  }
   if (input.kind === "call_summary" && input.assessmentBasis === "conversation" && input.sourceContext) {
     const {actionEvidence: _legacy, ...context} = input.sourceContext;
     if ("nativeAppointmentAction" in context) {

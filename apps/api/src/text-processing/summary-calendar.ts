@@ -39,10 +39,10 @@ function conversationAppointment(summary:CallSummaryPayload, context:SummarySour
 
 /** Publication repeats the provenance/computation check, including cached chunks. */
 export function assertSummaryArtifactOutput(artifact: CallTextArtifact, payload: unknown) {
-  if (artifact.kind !== "call_summary" || !/^summary-v(?:[456789]|10):/.test(artifact.generatorVersion)) return;
+  if (artifact.kind !== "call_summary" || !/^summary-v(?:[456789]|10|11):/.test(artifact.generatorVersion)) return;
   const context = summarySourceContextSchema.parse(artifact.sourceContext);
   const parsed = callSummaryPayloadSchema.parse(payload);
-  if ((!/^summary-v(?:9|10):/.test(artifact.generatorVersion) && parsed.appointmentResult) || parsed.schemaVersion !== 3 || artifact.contextHash !== textPayloadHash(context) ||
+  if ((!/^summary-v(?:9|10|11):/.test(artifact.generatorVersion) && parsed.appointmentResult) || parsed.schemaVersion !== 3 || artifact.contextHash !== textPayloadHash(context) ||
       context.compilationId !== artifact.compilationId || context.transcriptRevisionId !== artifact.transcriptRevisionId || context.transcriptSourceHash !== artifact.sourceHash ||
       textPayloadHash(composeCalendarSummary(parsed, context, artifact.targetLanguage, artifact.generatorVersion)) !== textPayloadHash(parsed))
     throw new Error("SUMMARY_CONTEXT_INVALID");
@@ -52,12 +52,14 @@ export function assertSummaryArtifactOutput(artifact: CallTextArtifact, payload:
 export function composeCalendarSummary(summary: CallSummaryPayload, context: SummarySourceContext, language: TextLanguage,
   generatorVersion = "summary-v5:"): CallSummaryPayload {
   const result = structuredClone(summary);
-  const conversation = /^summary-v(?:9|10):/.test(generatorVersion);
+  const conversation = /^summary-v(?:9|10|11):/.test(generatorVersion);
+  const observed = generatorVersion.startsWith("summary-v11:");
   if (conversation) { delete result.appointmentResult; delete result.calendar; }
   if (summary.schemaVersion !== 3 || !summary.appointmentExtraction) return result;
   result.unresolved = [...new Set((summary.unresolvedDetails ?? []).map(d => d.text))];
-  if((context.version === 2 || context.version === 3)&&context.nativeAppointmentAuthorization)return /^summary-v(?:[6789]|10):/.test(generatorVersion)
-    ? composeNativeSummary(result,context,language,conversation,generatorVersion.startsWith("summary-v10:")) : composeNativeCalendar(result,context,language,generatorVersion);
+  if (observed && result.appointmentProjectionIssue) return callSummaryPayloadSchema.parse(result);
+  if((context.version === 2 || context.version === 3)&&context.nativeAppointmentAuthorization)return /^summary-v(?:[6789]|10|11):/.test(generatorVersion)
+    ? composeNativeSummary(result,context,language,conversation,/^summary-v(?:10|11):/.test(generatorVersion),observed) : composeNativeCalendar(result,context,language,generatorVersion);
   if (!context.appointmentAuthorization) return callSummaryPayloadSchema.parse(result);
   const candidates = summary.appointmentExtraction.candidates;
   const superseded = new Set(candidates.flatMap(c => c.supersedes));
@@ -82,7 +84,7 @@ export function composeCalendarSummary(summary: CallSummaryPayload, context: Sum
   const action = context.actionEvidence;
   const actionMatches = !!chosen && !!action && action.date === chosen.date && action.startTime === chosen.startTime && action.timeZone === chosen.timeZone;
   const spokenConfirmed = chosen?.status === "reported_confirmed" && evaluation.eligibility === "within" && evaluation.pastAtReference === false;
-  const displayedConfirmed = generatorVersion.startsWith("summary-v10:") ? chosen?.status === "reported_confirmed" : spokenConfirmed;
+  const displayedConfirmed = /^summary-v(?:10|11):/.test(generatorVersion) ? chosen?.status === "reported_confirmed" : spokenConfirmed;
   const actionState = conversation ? displayedConfirmed ? "confirmed" : "unconfirmed" : actionMatches ? action.state : "unconfirmed";
   const actionText = conversation ? conversationCopy[language][displayedConfirmed?"confirmed":"unconfirmed"] : !legacy && action && !actionMatches ? unmatchedAction[language]
     : actionState === "confirmed" ? words.confirmed : words.unconfirmed;
@@ -122,10 +124,27 @@ export function composeCalendarSummary(summary: CallSummaryPayload, context: Sum
 
 /** Preserve operation and schedule semantics. Historical versions additionally
  * require the live journal; v9 uses independently cited conversation evidence. */
-function composeNativeSummary(summary: CallSummaryPayload, context: Extract<SummarySourceContext,{version:2|3}>, language: TextLanguage, conversation=false, modelSelected=false): CallSummaryPayload {
+function composeNativeSummary(summary: CallSummaryPayload, context: Extract<SummarySourceContext,{version:2|3}>, language: TextLanguage, conversation=false, modelSelected=false, observed=false): CallSummaryPayload {
   const authority = context.nativeAppointmentAuthorization!, action = context.nativeAppointmentAction;
-  const extraction = summary.appointmentExtraction!, outcome = extraction.nativeOutcome;
-  if (!outcome || outcome.operation !== authority.operation) throw new Error("SUMMARY_NATIVE_OUTCOME_INVALID");
+  const extraction = summary.appointmentExtraction!;
+  let outcome = extraction.nativeOutcome;
+  if (!outcome || (!observed && outcome.operation !== authority.operation)) {
+    if (!observed) throw new Error("SUMMARY_NATIVE_OUTCOME_INVALID");
+    summary.appointmentProjectionIssue = {fieldPath: "appointmentExtraction.nativeOutcome", reason: "missing_outcome"};
+    return callSummaryPayloadSchema.parse(summary);
+  }
+  // A no-change outcome may also cite the existing slot the recipient confirmed.
+  // This only joins explicit model observations to frozen slot identity; it does
+  // not infer a conditional branch or manufacture a replacement appointment.
+  if (observed && outcome.disposition === "not_required") {
+    const prior = authority.existingAppointment;
+    const superseded = new Set(extraction.candidates.flatMap(c => c.supersedes));
+    const confirmations = extraction.candidates.filter(c => c.status === "reported_confirmed" && !superseded.has(c.id));
+    const existing = !!prior && confirmations.length === 1 && confirmations[0]!.date === prior.date &&
+      confirmations[0]!.startTime === prior.startTime && confirmations[0]!.timeZone === authority.timeZone ? confirmations[0] : undefined;
+    if (existing) outcome = {...outcome, operation: "confirm_existing", disposition: "confirmed", candidateId: existing.id, previousAppointmentReleased: null};
+  }
+  const operation = observed ? outcome.operation : authority.operation;
   const downgrade = () => {
     if (summary.assessment?.goal.status === "achieved")
       summary.assessment.goal.status = summary.assessment.conversation.status === "confirmed" ? "partial" : "uncertain";
@@ -139,14 +158,14 @@ function composeNativeSummary(summary: CallSummaryPayload, context: Extract<Summ
   const active = extraction.candidates.filter(c => !superseded.has(c.id) && c.status !== "corrected");
   const relevant = active.some(c => c.status === "reported_confirmed") ? active.filter(c => c.status !== "offered") : active;
   const distinct = new Set(relevant.map(c => JSON.stringify([c.date,c.startTime,c.timeZone])));
-  const chosen = modelSelected ? extraction.candidates.find(c => c.id === outcome.candidateId)
+  const chosen = modelSelected ? extraction.candidates.find(c => c.id === outcome.candidateId && (!observed || (!superseded.has(c.id) && c.status !== "corrected")))
     : distinct.size === 1 && relevant.every(c => c.status !== "ambiguous" && c.status !== "conditional")
     ? relevant.find(c => c.id === outcome.candidateId) : undefined;
   const rule = chosen && authority.alternatives.flatMap(a => a.rules).find(r => nativeAppointmentRuleContains(r, chosen.date ?? "", chosen.startTime ?? undefined));
   const existing = authority.existingAppointment;
   // Project only the relevant approved rule into the shared timezone utility;
   // do not replace the frozen native context with fabricated point authority.
-  const window = chosen?.date && (authority.operation === "book" || authority.operation === "reschedule")
+  const window = chosen?.date && (operation === "book" || operation === "reschedule")
     ? rule ? { date: chosen.date, startTime: rule.startTime, endTime: rule.endTime } : null
     : existing ? { date: existing.date, startTime: existing.startTime, endTime: existing.startTime } : null;
   const empty: CalendarEvaluation = {eligibility:"unknown",reason:active.length?"conflicting_candidates":"missing_date",windowIndex:null,startsAt:null,pastAtReference:null};
@@ -163,12 +182,15 @@ function composeNativeSummary(summary: CallSummaryPayload, context: Extract<Summ
   const approvedAction = sameAction && (authority.operation === "book" || authority.operation === "reschedule"
     ? authority.alternatives.some(a => a.id === proposal!.alternativeId && a.rules.some(r => nativeAppointmentRuleContains(r,proposal!.date,proposal!.startTime)))
     : proposal!.alternativeId === null && existing?.date === proposal!.date && existing.startTime === proposal!.startTime);
-  const replacement = authority.operation !== "reschedule" || outcome.previousAppointmentReleased === true;
+  const operationPermitted = !observed || operation === authority.operation || (operation === "confirm_existing" &&
+    !!existing && chosen?.date === existing.date && chosen.startTime === existing.startTime && chosen.timeZone === authority.timeZone);
+  const replacement = operation !== "reschedule" || (outcome.previousAppointmentReleased === true &&
+    (!observed || !existing || chosen?.date !== existing.date || chosen?.startTime !== existing.startTime));
   const spokenConfirmed = outcome.disposition === "confirmed" && chosen?.status === "reported_confirmed";
   const confirmed = (conversation || (approvedAction && action!.state === "confirmed")) && spokenConfirmed &&
-    replacement && evaluation.eligibility === "within" && evaluation.pastAtReference === false;
+    operationPermitted && replacement && evaluation.eligibility === "within" && evaluation.pastAtReference === false;
   const displayedConfirmed = modelSelected ? spokenConfirmed && replacement : confirmed;
-  if (authority.operation === "cancel") {
+  if (operation === "cancel") {
     // A cancelled existing slot must never appear as a new calendar appointment.
     delete summary.calendar;
   } else {
@@ -182,7 +204,7 @@ function composeNativeSummary(summary: CallSummaryPayload, context: Extract<Summ
       actionState:!modelSelected&&actionState==="confirmed"&&!confirmed?"unconfirmed":actionState,
       actionText:conversation?conversationCopy[language][displayedConfirmed?"confirmed":"unconfirmed"]:confirmed?words.confirmed:action&&!sameAction?unmatchedAction[language]:words.unconfirmed};
   }
-  if (conversation) conversationAppointment(summary,context,authority.operation,chosen,displayedConfirmed);
+  if (conversation) conversationAppointment(summary,context,operation,chosen,displayedConfirmed);
   for (const condition of extraction.conditions) {
     const finding = summary.findings.find(f=>f.id===condition.checkId);
     if (!finding) throw new Error("SUMMARY_CALENDAR_CONDITION_INVALID");

@@ -21,11 +21,11 @@ it.each(uiLocales)("retains the appointment result card from conversation eviden
   expect(html).toContain('class="review-questions"');expect(html).toContain('class="muted-text"');
  }
 });
-it.each(["summary-v9:test","summary-v10:test"])("keeps the existing German block and does not require a journal entry for %s",generatorVersion=>{
+it.each(["summary-v9:test","summary-v10:test","summary-v11:test"])("keeps the existing German block and does not require a journal entry for %s",generatorVersion=>{
  const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion={generatorVersion} attemptId="attempt" locale="de"/>);
  expect(html).toContain("Buchen · Alex Example");expect(html).toContain("Bestätigung der Gegenstelle erfasst");expect(html).toContain("keine unabhängige Kalenderprüfung");
 });
-it.each(["summary-v9:test","summary-v10:test"])("does not create a booking block for a general or inactive conditional task in %s",generatorVersion=>{
+it.each(["summary-v9:test","summary-v10:test","summary-v11:test"])("does not create a booking block for a general or inactive conditional task in %s",generatorVersion=>{
  const {appointmentResult:_,...general}=summary;
  const action={representedPerson:"Journal",callAttemptId:"attempt",proposal:{operation:"book",date:"2026-11-24",startTime:"14:00",timeZone:"Europe/Zurich"},state:"confirmed"} as NativeAppointmentAction;
  expect(renderToStaticMarkup(<CallAppointmentResult summary={general} generatorVersion={generatorVersion} action={action} attemptId="attempt" locale="de"/>)).toBe("");
@@ -51,4 +51,13 @@ it("does not turn an optional unrecorded observation into an unconfirmed convers
  expect(renderToStaticMarkup(<CallAppointmentResult summary={null} action={action} attemptId={id} locale="en"/>)).toBe("");
  const html=renderToStaticMarkup(<CallAppointmentResult summary={summary} generatorVersion="summary-v9:test" action={action} attemptId={id} locale="en"/>);
  expect(html).toContain("Alex Example");expect(html).toContain("Provider confirmation recorded");expect(html).not.toContain("Journal");
+});
+
+it("renders the observed existing-slot confirmation for v11 instead of a reschedule journal",()=>{
+ const result={...summary.appointmentResult!,operation:"confirm_existing" as const,date:"2027-02-04",startTime:"13:00"};
+ const action={representedPerson:"Journal",callAttemptId:"attempt",proposal:{operation:"reschedule",date:"2027-02-05",startTime:"14:00",timeZone:"Europe/Zurich"},state:"confirmed"} as NativeAppointmentAction;
+ const html=renderToStaticMarkup(<CallAppointmentResult summary={{...summary,appointmentResult:result}} generatorVersion="summary-v11:grounded-v3:test" action={action} attemptId="attempt" locale="en"/>);
+ expect(html).toContain("Alex Example");expect(html).toContain("13:00");
+ expect(html).toContain("Provider confirmation recorded");
+ expect(html).not.toContain("Journal");expect(html).not.toContain("14:00");
 });

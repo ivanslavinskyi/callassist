@@ -1,7 +1,7 @@
 import { PreparationPolicyError } from "../storage/preparation-policy-store";
 import { uncertainAssessment } from "../credits/final-assessment";
 import {
-  TEXT_LANGUAGES, callSummaryPayloadSchema, planReviewPayloadSchema, transcriptTranslationPayloadSchema, isPlanPreparationFailure, supportsSummaryAssessment,
+  TEXT_LANGUAGES, callSummaryPayloadSchema, planReviewPayloadSchema, transcriptTranslationPayloadSchema, isPlanPreparationFailure, supportsSummaryAssessment, supportsSummarySourceReferences,
   type CallCompilation, type CallTextArtifact, type TextArtifactKind, type TextLanguage,
   type PlanReviewPayload, type CallSummaryPayload
 } from "@callassist/contracts";
@@ -86,15 +86,15 @@ export class TextArtifactService {
         throw new CallRepositoryError("TEXT_ARTIFACT_STALE");
       return this.requestPlanReview(callId, { ...source, targetLanguage: artifact.targetLanguage });
     }
-    // The new narrative policy gets a new identity; failed v9 evidence stays pinned.
-    if (artifact.kind === "call_summary" && artifact.status === "failed" && artifact.generatorVersion.startsWith("summary-v9:") &&
-        textGeneratorVersion(this.processor, "call_summary").startsWith("summary-v10:") && artifact.transcriptRevisionId)
+    // Corrected result semantics get a new artifact; failed historical evidence stays pinned.
+    if (artifact.kind === "call_summary" && artifact.status === "failed" && /^summary-v(?:[456789]|10):/.test(artifact.generatorVersion) &&
+        textGeneratorVersion(this.processor, "call_summary").startsWith("summary-v11:") && artifact.transcriptRevisionId)
       return this.requestTranscriptArtifact(callId, "call_summary", {sourceRevisionId:artifact.transcriptRevisionId,targetLanguage:artifact.targetLanguage});
     // The new native narrative policy fixes a known v6 generation failure.
     // Create a new artifact; keep failed evidence and queued v6 work immutable.
     if (artifact.kind === "call_summary" && artifact.status === "failed" && /^summary-v[67]:/.test(artifact.generatorVersion) &&
         (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) &&
-        /^summary-v(?:[89]|10):/.test(textGeneratorVersion(this.processor, "call_summary")) && artifact.transcriptRevisionId)
+        /^summary-v(?:[89]|10|11):/.test(textGeneratorVersion(this.processor, "call_summary")) && artifact.transcriptRevisionId)
       return this.requestTranscriptArtifact(callId, "call_summary", {sourceRevisionId:artifact.transcriptRevisionId,targetLanguage:artifact.targetLanguage});
     const snapshot = await this.repository.get(callId);
     if (!snapshot) throw new CallRepositoryError("CALL_NOT_FOUND");
@@ -140,7 +140,7 @@ export class TextArtifactService {
       const runInput = async (input: TextProcessingInput, index: number, maximumRequests: number) => {
         if (completed.has(index)) {
           const cached = parsePayload(input.kind, completed.get(index));
-          return input.kind === "call_summary" ? validateTextProcessingOutput(input, cached) : cached;
+          return input.kind === "call_summary" ? validateTextProcessingOutput(input, cached, {trustedStoredOutput:true}) : cached;
         }
         this.#assertDirection(artifact.kind, sourceLanguage, artifact.targetLanguage);
         const output = await this.processor.process(input, {
@@ -171,7 +171,7 @@ export class TextArtifactService {
         outputs.push(await runInput(input, index, requestLimit));
       }
       let payload = combinePayloads(artifact.kind, outputs, artifact.targetLanguage,
-        artifact.generatorVersion.startsWith("summary-v10:") ? "references" : undefined);
+        supportsSummarySourceReferences(artifact.generatorVersion) ? "references" : undefined);
       if (needsCompaction && inputs[0]?.kind === "call_summary") {
         const extraction = callSummaryPayloadSchema.parse(payload);
         const allSegments = inputs.flatMap(input => input.kind === "call_summary" ? input.segments : []);
@@ -224,17 +224,18 @@ export class TextArtifactService {
     // These are committed original segments retrieved from storage, never a claim
     // taken from the brief, recipient speech or a model/tool authorization.
     const makeInput = (segments: typeof source.segments) => ({ ...summaryInput(compilation, segments, artifact.targetLanguage),
-      ...(/^summary-v(?:9|10):/.test(artifact.generatorVersion) ? {assessmentBasis: "conversation" as const} : {}),
-      ...(artifact.generatorVersion.startsWith("summary-v10:") ? {narrativeValidation: "references" as const} : {}),
+      ...(/^summary-v(?:9|10|11):/.test(artifact.generatorVersion) ? {assessmentBasis: "conversation" as const} : {}),
+      ...(supportsSummarySourceReferences(artifact.generatorVersion) ? {narrativeValidation: "references" as const} : {}),
+      ...(artifact.generatorVersion.startsWith("summary-v11:") ? {appointmentResultBasis: "observed" as const} : {}),
       ...(artifact.sourceContext ? { sourceContext: assertSummaryContext(artifact) } : {}),
-      ...(/^summary-v(?:[6789]|10):/.test(artifact.generatorVersion) && (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) && (/^summary-v(?:[89]|10):/.test(artifact.generatorVersion)||artifact.sourceContext.nativeAppointmentAuthorization)
-        ? { nativeFormat: /^summary-v(?:[89]|10):/.test(artifact.generatorVersion)?"native-summary-v3" as const:artifact.generatorVersion.startsWith("summary-v7:") ? "native-summary-v2" as const : "native-summary-v1" as const, nativeTaskSources: {
+      ...(/^summary-v(?:[6789]|10|11):/.test(artifact.generatorVersion) && (artifact.sourceContext?.version === 2 || artifact.sourceContext?.version === 3) && (/^summary-v(?:[89]|10|11):/.test(artifact.generatorVersion)||artifact.sourceContext.nativeAppointmentAuthorization)
+        ? { nativeFormat: /^summary-v(?:[89]|10|11):/.test(artifact.generatorVersion)?"native-summary-v3" as const:artifact.generatorVersion.startsWith("summary-v7:") ? "native-summary-v2" as const : "native-summary-v1" as const, nativeTaskSources: {
           objective: compilation.rawBrief.objective, context: compilation.rawBrief.context,
           allowedFacts: compilation.rawBrief.allowedFacts, clarificationAnswers: compilation.rawBrief.clarificationAnswers,
-          ...(/^summary-v(?:[89]|10):/.test(artifact.generatorVersion)?{deliveryInstruction:compilation.rawBrief.deliveryInstruction}:{})
+          ...(/^summary-v(?:[89]|10|11):/.test(artifact.generatorVersion)?{deliveryInstruction:compilation.rawBrief.deliveryInstruction}:{})
         } } : {}),
       applicationFacts: { transcriptPersisted: true as const, resultHandling: compilation.compiledBrief!.resultHandling } });
-    if (artifact.generatorVersion.startsWith("summary-v10:") && source.segments.length <= 1000) {
+    if (supportsSummarySourceReferences(artifact.generatorVersion) && source.segments.length <= 1000) {
       const whole = makeInput(source.segments);
       try {
         validateTextProcessingInput(whole);
@@ -280,10 +281,10 @@ export class TextArtifactService {
     return matching.find(item => item.generatorVersion === generatorVersion) ??
       matching.find(item => compatibleTextGeneratorVersion(item.generatorVersion, generatorVersion, kind) &&
         !(item.status === "failed" && legacyReviewGenerator(item.generatorVersion,generatorVersion,kind)) &&
-        !(item.status === "failed" && item.generatorVersion.startsWith("summary-v9:") && generatorVersion.startsWith("summary-v10:")) &&
+        !(item.status === "failed" && /^summary-v(?:[456789]|10):/.test(item.generatorVersion) && generatorVersion.startsWith("summary-v11:")) &&
         !((item.sourceContext?.version === 2 || item.sourceContext?.version === 3) && (
-          (item.sourceContext.nativeAppointmentAuthorization&&/^summary-v(?:[6789]|10):/.test(generatorVersion) && /^summary-v[45]:/.test(item.generatorVersion)) ||
-          (/^summary-v(?:[89]|10):/.test(generatorVersion) && /^summary-v[67]:/.test(item.generatorVersion) && item.status === "failed"))));
+          (item.sourceContext.nativeAppointmentAuthorization&&/^summary-v(?:[6789]|10|11):/.test(generatorVersion) && /^summary-v[45]:/.test(item.generatorVersion)) ||
+          (/^summary-v(?:[89]|10|11):/.test(generatorVersion) && /^summary-v[67]:/.test(item.generatorVersion) && item.status === "failed"))));
   }
   #assertDirection(kind: TextArtifactKind, sourceLanguage: string, targetLanguage: TextLanguage) {
     if (!this.capabilities.enabled) throw new TextArtifactServiceError("TEXT_GENERATION_DISABLED");

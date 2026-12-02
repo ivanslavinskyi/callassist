@@ -37,7 +37,12 @@ export const preparationTransportDiagnosticsSchema = z.strictObject({
     repair:z.enum(["none","grounding"]),
     repairFieldPath:z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.\[\]-]{0,159}$/).nullable(),
     validationCode:z.enum(["TEXT_INVALID_SCHEMA","TEXT_INVALID_ASSESSMENT","TEXT_INVALID_FIXED_ASSESSMENT","TEXT_INVALID_REFERENCES","TEXT_INVALID_GROUNDING"]).nullable(),
-    validationFieldPath:z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.\[\]-]{0,159}$/).nullable()
+    validationFieldPath:z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.\[\]-]{0,159}$/).nullable(),
+    validationReason:z.string().max(120).regex(/^[a-z][a-z0-9_]*$/).nullable().optional(),
+    projectionIssue:z.strictObject({
+      fieldPath:z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.\[\]-]{0,159}$/),
+      reason:z.string().max(120).regex(/^[a-z][a-z0-9_]*$/)
+    }).optional()
   }).optional()
 });
 export type PreparationTransportDiagnostics = z.infer<typeof preparationTransportDiagnosticsSchema>;

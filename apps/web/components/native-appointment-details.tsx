@@ -1,4 +1,4 @@
-import { calendarDateDetails, formatLocale, type NativeAppointmentExecutionAuthorization, type NativeAppointmentAction, type CallSummaryPayload } from "@callassist/contracts";
+import { calendarDateDetails, formatLocale, supportsConversationSummary, type NativeAppointmentExecutionAuthorization, type NativeAppointmentAction, type CallSummaryPayload } from "@callassist/contracts";
 import type { UiLocale } from "@/lib/i18n/messages";
 import { nativeAppointmentCopy, nativeAppointmentScope } from "@/lib/i18n/native-appointment-messages";
 import { appointmentMessages } from "@/lib/i18n/appointment-messages";
@@ -40,6 +40,6 @@ export function ConversationAppointmentResult({result,locale}:{result:NonNullabl
 }
 
 export function CallAppointmentResult({summary,generatorVersion,action,attemptId,locale}:{summary:CallSummaryPayload|null;generatorVersion?:string;action?:NativeAppointmentAction|null;attemptId:string|null;locale:UiLocale}){
- if(summary && /^summary-v(?:9|10):/.test(generatorVersion??""))return summary.appointmentResult?<ConversationAppointmentResult result={summary.appointmentResult} locale={locale}/>:null;
+ if(summary && supportsConversationSummary(generatorVersion??""))return summary.appointmentResult?<ConversationAppointmentResult result={summary.appointmentResult} locale={locale}/>:null;
  return action && action.callAttemptId===attemptId?<NativeAppointmentResult action={action} locale={locale}/>:null;
 }

@@ -52,7 +52,20 @@ export const summaryCalendarSchema = z.strictObject({
 export type SummaryCalendar = z.infer<typeof summaryCalendarSchema>;
 
 export function supportsSummaryAssessment(version: string): boolean {
-  return version.startsWith("summary-v3:") || /^summary-v(?:[456789]|10):grounded-v3:/.test(version);
+  return version.startsWith("summary-v3:") || /^summary-v(?:[456789]|10|11):grounded-v3:/.test(version);
+}
+
+export function supportsSummarySourceReferences(version: string): boolean {
+  return /^summary-v(?:10|11):/.test(version);
+}
+
+export function supportsConversationSummary(version: string): boolean {
+  return /^summary-v(?:9|10|11):/.test(version);
+}
+
+/** The result describes the observed appointment, independently of action permission. */
+export function supportsObservedAppointmentResult(version: string): boolean {
+  return version.startsWith("summary-v11:");
 }
 
 /** Published conversation evidence, never a live authorization or calendar receipt. */

@@ -1,4 +1,4 @@
-import { callSummaryPayloadSchema, transcriptTranslationPayloadSchema, type CallSnapshot, type CallTextArtifact, type FinalTranscriptRevision, type TextLanguage } from "@callassist/contracts";
+import { callSummaryPayloadSchema, supportsConversationSummary, supportsObservedAppointmentResult, transcriptTranslationPayloadSchema, type CallSnapshot, type CallTextArtifact, type FinalTranscriptRevision, type TextLanguage } from "@callassist/contracts";
 
 export function appointmentResultState(action: CallSnapshot["appointmentAction"], revision: FinalTranscriptRevision) {
   return action && action.callAttemptId === revision.callAttemptId
@@ -46,7 +46,8 @@ export function evidencedSummary(artifact: CallTextArtifact | undefined, revisio
   if (parsed.data.appointmentResult) {
     const result=parsed.data.appointmentResult, context=artifact.sourceContext;
     const authority=context && (context.version===2||context.version===3) ? context.nativeAppointmentAuthorization : context?.appointmentAuthorization;
-    if (!/^summary-v(?:9|10):/.test(artifact.generatorVersion) || !authority || result.operation!==authority.operation ||
+    if (!supportsConversationSummary(artifact.generatorVersion) || !authority ||
+        (!supportsObservedAppointmentResult(artifact.generatorVersion) && result.operation!==authority.operation) ||
         result.representedPerson!==context?.representedPerson || result.sourceSegmentIds.some(id=>!ids.has(id)) ||
         (result.status==="confirmed" && !revision.segments.some(s=>s.role==="recipient"&&result.sourceSegmentIds.includes(s.id)))) return null;
   }

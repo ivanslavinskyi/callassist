@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTONOMOUS_PREPARATION_POLICY, defaultPreparationRuntimePolicy } from "@callassist/contracts";
+import { AUTONOMOUS_PREPARATION_POLICY, FACTS_PREPARATION_POLICY, defaultPreparationRuntimePolicy } from "@callassist/contracts";
 import { selectedRuntimeProfile, voiceAgentHangupEnabled, runtimeProfiles } from "./runtime-profile";
 import { voiceRuntimeMode, voiceRuntimeDriver } from "./voice-runtime";
 import { assertRuntimeProfileReady } from "../runtime/runtime-profile-readiness";
@@ -28,7 +28,7 @@ describe("explicit runtime profiles", () => {
   });
   it("pins autonomous preparation separately while retaining the approved execution format", async () => {
     expect(runtimeProfiles.native_v2_autonomy).toMatchObject({
-      promptVersion: AUTONOMOUS_PREPARATION_POLICY,
+      promptVersion: FACTS_PREPARATION_POLICY,
       compilerVersion: runtimeProfiles.native_v2.compilerVersion,
       planSchemaVersion: runtimeProfiles.native_v2.planSchemaVersion,
       runtimeVersion: LIVE_OWNED_CONFIGURATION_VERSION
@@ -36,7 +36,10 @@ describe("explicit runtime profiles", () => {
     expect(runtimeProfiles.native_v2.runtimeVersion).toBe(NATIVE_CONFIGURATION_VERSION);
     const previous = new InMemoryCallRepository({ preparationPromptVersion: runtimeProfiles.native_v2.promptVersion });
     await expect(assertRuntimeProfileReady(previous, { CALL_RUNTIME_PROFILE: "native_v2_autonomy" })).rejects.toThrow("RUNTIME_PROFILE_MISMATCH");
-    const repository = new InMemoryCallRepository({ preparationPromptVersion: AUTONOMOUS_PREPARATION_POLICY });
+    const pinned = new InMemoryCallRepository({ preparationPromptVersion: AUTONOMOUS_PREPARATION_POLICY });
+    await expect(assertRuntimeProfileReady(pinned, { CALL_RUNTIME_PROFILE: "native_v2_autonomy" })).rejects.toThrow("RUNTIME_PROFILE_MISMATCH");
+    expect((await pinned.getPreparationSettings()).policy.promptVersion).toBe(AUTONOMOUS_PREPARATION_POLICY);
+    const repository = new InMemoryCallRepository({ preparationPromptVersion: FACTS_PREPARATION_POLICY });
     expect(await assertRuntimeProfileReady(repository, { CALL_RUNTIME_PROFILE: "native_v2_autonomy" }))
       .toMatchObject({ name: "native_v2_autonomy", ready: true, runtimeVersion: LIVE_OWNED_CONFIGURATION_VERSION });
   });

@@ -58,7 +58,7 @@ it("versions only new reviews and preserves summary/transcript identities", () =
   expect(textGeneratorVersion(processor, "plan_review")).toBe(reviewVersion);
   expect(textGeneratorVersion(processor, "clarification_review")).toBe(reviewVersion);
   expect(textGeneratorVersion(processor, "transcript_translation")).toBe(processor.generatorVersion);
-  expect(textGeneratorVersion(processor, "call_summary")).toBe(`summary-v10:grounded-v3:${processor.generatorVersion}`);
+  expect(textGeneratorVersion(processor, "call_summary")).toBe(`summary-v11:grounded-v3:${processor.generatorVersion}`);
   expect(compatibleTextGeneratorVersion(processor.generatorVersion, reviewVersion, "plan_review")).toBe(true);
   expect(compatibleTextGeneratorVersion("text-processing-v2:openai:other-model", reviewVersion, "plan_review")).toBe(false);
   expect(compatibleTextGeneratorVersion(processor.generatorVersion, reviewVersion, "call_summary")).toBe(false);

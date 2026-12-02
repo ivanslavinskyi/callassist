@@ -1,4 +1,4 @@
-import { supportsSummaryAssessment } from "@callassist/contracts";
+import { supportsSummaryAssessment, supportsSummarySourceReferences } from "@callassist/contracts";
 import type postgres from "postgres";
 import { callCompilationSchema, finalTranscriptRevisionSchema, callAssessmentDecisionSchema, type CallAssessmentRecord, type CallTextArtifact } from "@callassist/contracts";
 import { encryptJson, decryptJson, type DataEncryptionMaterial } from "../security/encryption";
@@ -99,7 +99,7 @@ export class PostgresCallAssessmentStore {
     if (!revision.callAttemptId || !compilation.compiledBrief || !source.consent) throw new CallRepositoryError("TEXT_ARTIFACT_INVALID");
     let decision;
     try { decision = validateFinalAssessment(artifact.payload.assessment, revision.segments, compilation.compiledBrief.successCriteria.map((_,i)=>`criterion.${i}`),
-      artifact.generatorVersion.startsWith("summary-v10:") ? "source_references" : undefined); }
+      supportsSummarySourceReferences(artifact.generatorVersion) ? "source_references" : undefined); }
     catch { throw new CallRepositoryError("TEXT_ARTIFACT_INVALID"); }
     const evaluatorVersion = `${assessmentVersion}:${artifact.generatorVersion}`;
     // An explicit new generator/context yields an immutable display revision.

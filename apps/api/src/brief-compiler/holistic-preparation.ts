@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { AUTONOMOUS_PREPARATION_POLICY, CALL_POLICY_VERSION, createPlanOnlyTaskContext, planOnlyContextText, callCompilationSchema, preparationIssue, normalizeLanguageTag,
+import { isAutonomousPreparationPolicy, CALL_POLICY_VERSION, createPlanOnlyTaskContext, planOnlyContextText, callCompilationSchema, preparationIssue, normalizeLanguageTag,
   type RawCallBrief, type CallCompilation, type PolicyDecision, type PreparationDiagnosticInput,
   type PreparationRuntimePolicy, type HolisticCompiledCallBrief } from "@callassist/contracts";
 import { holisticCandidateSchema, holisticVerdictSchema, holisticVerdictJsonSchema, assembleHolisticCandidate } from "./holistic-contract";
@@ -24,7 +24,7 @@ const issueDetail=(error:unknown)=>error instanceof z.ZodError ? error.issues : 
 
 export async function prepareHolistic(raw:RawCallBrief,revision:number,deps:HolisticPreparationDependencies):Promise<CallCompilation> {
   const contract=holisticPreparationContract(deps.policy.promptVersion,raw.locale);
-  const autonomous=deps.policy.promptVersion===AUTONOMOUS_PREPARATION_POLICY;
+  const autonomous=isAutonomousPreparationPolicy(deps.policy.promptVersion);
   const candidateRecoverable=autonomous?formatRecoverable:recoverable;
   let recoveryUsed=false,candidateAttempt=0,auditAttempt=0;
   let feedback:unknown=null,rejectedCandidate:unknown=null,responseId:string|null=null;

@@ -1,6 +1,6 @@
 # Call-plan preparation runtime
 
-**Source reviewed:** 2026-11-22, stable checkpoint `stable-2026-11-22`. This describes code, not the
+**Source reviewed:** 2026-12-02 candidate; accepted stable checkpoint remains `stable-2026-11-22`. This describes code, not the
 state or measured capacity of a deployed server. See the [native runtime](native-live-runtime.md)
 for startup context, conversation and action boundaries. Dated preparation plans
 and measurements are [historical evidence](archive/README.md). Host-specific
@@ -9,12 +9,18 @@ configuration and operator details live in the ignored `docs/local-operations/` 
 ## Immutable policy and operator controls
 
 The current `CALL_RUNTIME_PROFILE=native_v2_autonomy` selects
-`preparation-live-autonomous-2026-11-22`: one generator, structural assembly and
+`preparation-live-autonomous-2026-12-02`: one generator, structural assembly and
 moderation, with no semantic auditor. It retains `brief-compiler-17`, plan schema 11
 and approval 10. The progressive instruction remains: resolve prerequisites before
 dependent actions, reveal constraints when relevant, and avoid a spoken agenda.
 Live and its backend receive the complete approved localized plan; original sources
 remain outside the conversation runtime.
+
+The candidate strengthens preservation of facts supplied anywhere in the task.
+The [implementation record](reports/live-facts-and-results-2026-12-02.md) separates
+measured verification from telephone acceptance and production activation. The
+22 November autonomous policy and its exact instructions remain available to
+pinned jobs; the new policy does not rewrite an approved plan.
 
 The baseline `native_v2` retains `preparation-live-holistic-2026-11-13-v2`, including
 its audit and recovery path. Profile activation uses the audited
@@ -38,7 +44,8 @@ API has no `promptVersion` setter. See [runtime profiles](runtime-profiles.md) a
 | `live-holistic-2026-11-11` (historical, frozen instructions) | `brief-compiler-17` | 11 | 10 |
 | `live-holistic-2026-11-13` (historical, frozen instructions) | `brief-compiler-17` | 11 | 10 |
 | `live-holistic-2026-11-13-v2` (`native_v2` baseline) | `brief-compiler-17` | 11 | 10 |
-| `live-autonomous-2026-11-22` (`native_v2_autonomy`, current) | `brief-compiler-17` | 11 | 10 |
+| `live-autonomous-2026-11-22` (accepted stable checkpoint, pinned jobs) | `brief-compiler-17` | 11 | 10 |
+| `live-autonomous-2026-12-02` (`native_v2_autonomy`, current candidate) | `brief-compiler-17` | 11 | 10 |
 
 All policy IDs in the table start with `preparation-`. The earlier
 `preparation-2026-10-05` policy uses compiler 6 / schema 4. Historical readers
@@ -55,6 +62,18 @@ facts, question purposes, conditions, criteria, native descriptions and the full
 appendix. Input language and UI language do not change that contract. Names and exact
 identifiers are preserved. A translated review is a separate display artifact bound
 to the canonical revision/hash; approving it never replaces the execution plan.
+
+The current generator treats `objective`, `context` and `allowedFacts` as equally
+valid factual sources, also retaining facts from clarification answers and delivery
+instructions. Task-supporting identification/contact values belong in the primary
+plan, normally `approvedFacts`, even when needed only on request. They are not
+replaced with a reference to the original text or moved to a lookup appendix.
+Owners, exact identifiers, explicit corrections and disclosure conditions survive
+localization. A condition not to disclose unprompted does not erase the value.
+Retention adds no mandatory speech, success criterion or action permission; Live
+decides when a fact is useful. Only the existing authority-granting source classes
+can permit an appointment action. No field router or additional extraction stage
+is introduced, and prompt instructions are not a deterministic completeness guarantee.
 
 The generator writes a compact task with plain localized facts and optional typed
 appointment proposals. It does not write source quotations, named-entity proofs,
@@ -106,7 +125,7 @@ and [scenario tests](../apps/api/src/brief-compiler/autonomous-preparation.test.
 ## Retained holistic audit policies (11–13 November 2026)
 
 This section describes the historical holistic policies and the `native_v2` baseline,
-not `preparation-live-autonomous-2026-11-22`.
+not either autonomous policy (`2026-11-22` or `2026-12-02`).
 
 The existing `language_audit` stage reviews that complete context against the original
 task. Its only output is `accept`, `revise` or `clarify`, plus a bounded message. It
@@ -559,6 +578,7 @@ node --import tsx scripts/test-isolated.ts
 node --import tsx scripts/load-preparation.ts --processes=2 --slots=4 --users=10 --duration-seconds=60
 node --import tsx scripts/evaluate-preparation.ts --full --repetitions=2
 node --import tsx scripts/evaluate-preparation.ts --suite=roles --full --profiles=gpt-5.6:default --repetitions=2
+node --import tsx scripts/evaluate-preparation.ts --suite=facts --profiles=gpt-6-luna:default --repetitions=2
 ```
 
 The first two create and drop only their own randomly named test database using
@@ -581,7 +601,7 @@ The `roles` suite contains six synthetic scenarios across five locales with
 `--full`: matching first names, different names, a third-party subject, a true
 principal subject, two facts with different subjects, and an explicit correction.
 It retains compiler 14's policy as its default. To evaluate the current autonomous
-policy on this corpus, pass `--prompt-version=preparation-live-autonomous-2026-11-22`.
+policy on this corpus, pass `--prompt-version=preparation-live-autonomous-2026-12-02`.
 Use `--prompt-version=preparation-live-plan-only-2026-11-10` for the historical
 plan-only policy and `--prompt-version=preparation-live-native-integrity-2026-11-08`
 for a baseline on
@@ -592,6 +612,12 @@ until human review. Offline execution makes no provider request and cannot test
 whether a model will actually detect the role error. These cases evaluate preparation,
 not spoken Live behavior; representative live conversations must also check the
 final spoken attribution, corrections and appointment readbacks.
+
+The `facts` suite selects the current facts policy and covers source placement,
+split facts, corrections, ownership and disclosure conditions. Review the actual
+generated primary plan against every expected value and condition; mocked output
+and a ready status do not prove fact retention. The same explicit paid-run gate
+and conservative budget apply.
 
 `node scripts/preparation-capacity.mjs <measured-profile.json>` calculates the
 tightest memory/CPU/connection envelope with at least 20% memory headroom. It does

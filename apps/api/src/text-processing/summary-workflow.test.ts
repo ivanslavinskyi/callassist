@@ -17,7 +17,7 @@ const raw = normalizeCreateCallBriefInput({ recipientName: "Office", phoneNumber
   assistantProfileId: "sebastian", representedPersonFirstName: "Anna", representedPersonLastName: "Example", locale: "en-GB",
   audioRetentionDays: 0, allowLanguageSwitch: false, allowedFacts: [] });
 
-async function setup(long: boolean|"over_limit"|"many_segments" = false, failCompaction = false, override?: TextProcessor, automatic = false, legacy: boolean | "v5" | "v6" | "v7" | "v8" | "v9" = false, native: boolean|"general"|"holistic" = false) {
+async function setup(long: boolean|"over_limit"|"many_segments" = false, failCompaction = false, override?: TextProcessor, automatic = false, legacy: boolean | "v4" | "v5" | "v6" | "v7" | "v8" | "v9" | "v10" = false, native: boolean|"general"|"holistic" = false) {
   const repository = new InMemoryCallRepository();
   const taskRaw=native===true?{...raw,objective:"Ask the price; book only if it costs at most CHF 100."}:raw;
   const compilation = await new DeterministicBriefCompiler().compile(taskRaw,1,native==="holistic"?{policy:{...defaultPreparationRuntimePolicy,promptVersion:"preparation-live-holistic-2026-11-11"}}:native==="general"?{policy:{...defaultPreparationRuntimePolicy,promptVersion:"preparation-live-native-integrity-2026-11-08"}}:{});
@@ -62,7 +62,7 @@ async function setup(long: boolean|"over_limit"|"many_segments" = false, failCom
 describe("summary execution", () => {
   it("builds and evaluates the new source-free native summary context without changing historical readers",async()=>{
     const h=await setup(false,false,undefined,false,false,"holistic");await h.service.process(h.job,h.lease);
-    expect(h.process.mock.calls[0]![0]).toMatchObject({nativeFormat:"native-summary-v3",assessmentBasis:"conversation",narrativeValidation:"references",sourceContext:{version:3,representedPerson:raw.representedPerson}});
+    expect(h.process.mock.calls[0]![0]).toMatchObject({nativeFormat:"native-summary-v3",assessmentBasis:"conversation",narrativeValidation:"references",appointmentResultBasis:"observed",sourceContext:{version:3,representedPerson:raw.representedPerson}});
     expect((await h.repository.getTextArtifact(h.artifact.callId,h.artifact.id))?.status).toBe("ready");
   });
   it("pins original task sources for the general profile as well as appointments",async()=>{
@@ -97,20 +97,31 @@ describe("summary execution", () => {
     expect(await h.service.retry(h.artifact.callId,h.artifact.id)).toEqual(saved);
     expect(h.process).toHaveBeenCalledTimes(1);
   });
-  it.each(["v6","v7","v9"] as const)("retries a failed native %s report as a new v10 artifact without rewriting the failed evidence",async version=>{
+  it("keeps queued and ready v10 results pinned without the observed-operation policy",async()=>{
+    const h=await setup(false,false,undefined,true,"v10","holistic");
+    await h.service.process(h.job,h.lease);
+    expect(h.process.mock.calls[0]![0]).toMatchObject({nativeFormat:"native-summary-v3",assessmentBasis:"conversation",narrativeValidation:"references"});
+    expect(h.process.mock.calls[0]![0]).not.toHaveProperty("appointmentResultBasis");
+    const saved=await h.repository.getTextArtifact(h.artifact.callId,h.artifact.id);
+    expect(saved).toMatchObject({status:"ready",generatorVersion:expect.stringMatching(/^summary-v10:/)});
+    expect(await h.service.requestTranscriptArtifact(h.artifact.callId,"call_summary",{sourceRevisionId:h.revision.id,targetLanguage:"en"})).toEqual(saved);
+    expect(await h.service.retry(h.artifact.callId,h.artifact.id)).toEqual(saved);
+    expect(h.process).toHaveBeenCalledTimes(1);
+  });
+  it.each(["v4","v5","v6","v7","v8","v9","v10"] as const)("retries a failed native %s report as a new v11 artifact without rewriting the failed evidence",async version=>{
     const h=await setup(false,false,new MockTextProcessor({fixture:()=>({})}),true,version,true);
     await expect(h.service.process(h.job,h.lease)).rejects.toMatchObject({code:"TEXT_RESPONSE_INVALID"});
     await h.repository.failDurableJob(h.job.id,h.lease.workerId,"TEXT_RESPONSE_INVALID",new Date().toISOString(),new Date().toISOString(),false);
     const old=await h.repository.getTextArtifact(h.artifact.callId,h.artifact.id);
     expect(old).toMatchObject({status:"failed",sourceContext:{version:2}});
     const next=await h.service.retry(h.artifact.callId,h.artifact.id);
-    expect(next).toMatchObject({status:"queued",generatorVersion:expect.stringMatching(/^summary-v10:/),
+    expect(next).toMatchObject({status:"queued",generatorVersion:expect.stringMatching(/^summary-v11:/),
       sourceHash:old!.sourceHash,transcriptRevisionId:old!.transcriptRevisionId,compilationId:old!.compilationId});
     expect(next.id).not.toBe(h.artifact.id);
     expect(await h.repository.getTextArtifact(h.artifact.callId,h.artifact.id)).toEqual(old);
     expect(await h.service.retry(h.artifact.callId,h.artifact.id)).toEqual({...next,updatedAt:expect.any(String)});
   });
-  it("creates a separate native v10 report, reevaluates an old partial and reuses the new immutable result", async () => {
+  it("creates a separate native v11 report, reevaluates an old partial and reuses the new immutable result", async () => {
     const seen: TextProcessingInput[] = [];
     const processor = new OpenAITextProcessor({apiKey:"fixture",fetchImplementation:async (_url, init) => {
       const input=JSON.parse(JSON.parse(String(init!.body)).input[1].content);seen.push(input);
@@ -127,7 +138,7 @@ describe("summary execution", () => {
     const before=await h.repository.exportCallTextData(old.callId);
     await h.repository.completeDurableJob(h.job.id,h.lease.workerId,new Date().toISOString());
     const fresh=await h.service.requestTranscriptArtifact(old.callId,"call_summary",{sourceRevisionId:h.revision.id,targetLanguage:old.targetLanguage});
-    expect(fresh.id).not.toBe(old.id);expect(fresh.generatorVersion).toMatch(/^summary-v10:/);
+    expect(fresh.id).not.toBe(old.id);expect(fresh.generatorVersion).toMatch(/^summary-v11:/);
     const job=(await h.repository.claimDueDurableJob({types:["text_artifact_generation"],workerId:randomUUID(),now:new Date().toISOString(),leaseExpiresAt:new Date(Date.now()+60000).toISOString()}))!;
     await h.service.process(job,{jobId:job.id,workerId:job.leaseOwner!,generation:job.generation,attemptNumber:job.attemptCount,checkedAt:new Date().toISOString()});
     const saved=(await h.repository.getTextArtifact(old.callId,fresh.id))!;
@@ -157,15 +168,14 @@ describe("summary execution", () => {
     expect(await h.service.retry(h.artifact.callId, h.artifact.id)).toEqual(saved);
     expect(h.process).toHaveBeenCalledTimes(1);
   });
-  it("retries a recoverable v4 job without changing its generator or cached extraction", async () => {
+  it("resumes an automatically retried v4 job without changing its generator or cached extraction", async () => {
     const h = await setup(false, false, undefined, true, true);
     await h.repository.claimTextArtifact(h.artifact.id, h.lease);
     const sourceContext = await buildSummarySourceContext(h.repository, h.artifact);
     await h.repository.freezeTextArtifactContext(h.artifact.id, sourceContext, h.lease);
     const cached = await new MockTextProcessor().process({ ...summaryInput(h.compilation, h.revision.segments, "en"), sourceContext });
     await h.repository.saveTextArtifactChunk(h.artifact.id, 0, cached, h.lease);
-    await h.repository.failDurableJob(h.job.id, h.job.leaseOwner!, "TEXT_RESPONSE_INVALID", new Date().toISOString(), new Date().toISOString(), false);
-    await h.service.retry(h.artifact.callId, h.artifact.id);
+    await h.repository.failDurableJob(h.job.id, h.job.leaseOwner!, "TEXT_RESPONSE_INVALID", new Date().toISOString(), new Date().toISOString(), true);
     const job = (await h.repository.claimDueDurableJob({ types: ["text_artifact_generation"], workerId: h.lease.workerId,
       now: new Date().toISOString(), leaseExpiresAt: new Date(Date.now() + 60_000).toISOString() }))!;
     await h.service.process(job, { ...h.lease, generation: job.generation, attemptNumber: job.attemptCount });
@@ -180,6 +190,30 @@ describe("summary execution", () => {
     for (const actual of ["summary-v4:grounded-v3:openai:model-b", "summary-v4:grounded-v2:openai:model-a", "summary-v3:grounded-v3:openai:model-a"])
       expect(compatibleTextGeneratorVersion(actual, expected, "call_summary")).toBe(false);
     expect(compatibleTextGeneratorVersion("summary-v4:grounded-v3:openai:model-a", expected, "transcript_translation")).toBe(false);
+  });
+  it.each([false,true])("resumes a saved projection diagnostic while rechecking core evidence (invalid core: %s)",async invalidCore=>{
+    const h=await setup(false,false,undefined,true,false,"holistic");
+    await h.repository.claimTextArtifact(h.artifact.id,h.lease);
+    const sourceContext=await buildSummarySourceContext(h.repository,h.artifact);
+    await h.repository.freezeTextArtifactContext(h.artifact.id,sourceContext,h.lease);
+    const cached=callSummaryPayloadSchema.parse(await new MockTextProcessor().process({
+      ...summaryInput(h.compilation,h.revision.segments,"en"),sourceContext,nativeFormat:"native-summary-v3",
+      assessmentBasis:"conversation",narrativeValidation:"references",appointmentResultBasis:"observed"
+    }));
+    cached.appointmentProjectionIssue={fieldPath:"appointmentExtraction.candidates.0.sourceSegmentIds",reason:"unknown_source"};
+    if(invalidCore)cached.findings[0]!.sourceSegmentIds=["foreign-source"];
+    await h.repository.saveTextArtifactChunk(h.artifact.id,0,cached,h.lease);
+    await h.repository.failDurableJob(h.job.id,h.job.leaseOwner!,"TEXT_REQUEST_FAILED",new Date().toISOString(),new Date().toISOString(),false);
+    await h.service.retry(h.artifact.callId,h.artifact.id);
+    const job=(await h.repository.claimDueDurableJob({types:["text_artifact_generation"],workerId:h.lease.workerId,
+      now:new Date().toISOString(),leaseExpiresAt:new Date(Date.now()+60000).toISOString()}))!;
+    const run=h.service.process(job,{...h.lease,generation:job.generation,attemptNumber:job.attemptCount});
+    if(invalidCore)await expect(run).rejects.toMatchObject({code:"TEXT_RESPONSE_INVALID"});
+    else {
+      await run;
+      expect(await h.repository.getTextArtifact(h.artifact.callId,h.artifact.id)).toMatchObject({status:"ready",payload:{appointmentProjectionIssue:cached.appointmentProjectionIssue}});
+    }
+    expect(h.process).not.toHaveBeenCalled();
   });
   it("automatically queues the stored transcript, retries invalid output and publishes without a user request", async () => {
     let count = 0;
@@ -250,7 +284,7 @@ describe("summary execution", () => {
     const processor = new MockTextProcessor();
     expect(textGeneratorVersion(processor, "plan_review")).toBe(`review-translation-v1:${processor.generatorVersion}`);
     expect(textGeneratorVersion(processor, "transcript_translation")).toBe(processor.generatorVersion);
-    expect(textGeneratorVersion(processor, "call_summary")).toBe(`summary-v10:grounded-v3:${processor.generatorVersion}`);
+    expect(textGeneratorVersion(processor, "call_summary")).toBe(`summary-v11:grounded-v3:${processor.generatorVersion}`);
   });
 
   it("uses one request for an ordinary transcript, persists new format and never regenerates a ready result", async () => {
@@ -264,7 +298,7 @@ describe("summary execution", () => {
     expect(await h.service.requestTranscriptArtifact(h.artifact.callId, "call_summary", { sourceRevisionId: h.revision.id, targetLanguage: "en" })).toEqual(saved);
   });
 
-  it("uses the complete v10 transcript in one request when the assembled context fits the existing limit",async()=>{
+  it("uses the complete current transcript in one request when the assembled context fits the existing limit",async()=>{
     const h=await setup(true);
     await h.service.process(h.job,h.lease);
     expect(h.process).toHaveBeenCalledTimes(1);
