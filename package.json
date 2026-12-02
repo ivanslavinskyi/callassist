@@ -48,17 +48,19 @@
       "fast-uri@>=4.0.0 <4.2.3": "4.2.3",
       "follow-redirects@<1.16.2": "1.16.2",
       "qs@<6.16.1": "6.16.1",
-      "minimatch@<11.0.1": "11.0.1",
+      "minimatch@<11.0.8": "11.0.8",
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.0",
+      "ws@>=8.0.0 <8.23.0": "8.23.0",
       "fflate@0.7.3": "0.7.5",
       "tsup>esbuild": "0.28.1",
-      "@next/eslint-plugin-next@15.5.29>fast-glob": "npm:glob@14.0.2",
+      "@next/eslint-plugin-next@15.5.29>fast-glob": "npm:glob@14.0.6",
       "postcss": "8.5.23",
       "source-map-js@>=1.0.0 <1.2.2": "1.2.2",
       "sharp": "0.35.5"
     },
     "patchedDependencies": {
       "@next/eslint-plugin-next@15.5.29": "patches/@next__eslint-plugin-next@15.5.29.patch",
-      "minimatch@11.0.1": "patches/minimatch@11.0.1.patch",
+      "minimatch@11.0.8": "patches/minimatch@11.0.8.patch",
       "eslint-plugin-import@2.32.0": "patches/eslint-plugin-import@2.32.0.patch"
     }
   },

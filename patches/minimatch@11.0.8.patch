@@ -1,7 +1,7 @@
 diff --git a/dist/commonjs/index.js b/dist/commonjs/index.js
 --- a/dist/commonjs/index.js
 +++ b/dist/commonjs/index.js
-@@ -1509,4 +1509,6 @@
+@@ -1850,4 +1850,6 @@
  exports.minimatch.Minimatch = Minimatch;
  exports.minimatch.escape = escape_js_1.escape;
  exports.minimatch.unescape = unescape_js_1.unescape;
@@ -12,7 +12,7 @@ diff --git a/dist/commonjs/index.js b/dist/commonjs/index.js
 diff --git a/dist/esm/index.js b/dist/esm/index.js
 --- a/dist/esm/index.js
 +++ b/dist/esm/index.js
-@@ -1498,4 +1498,6 @@
+@@ -1839,4 +1839,6 @@
  minimatch.Minimatch = Minimatch;
  minimatch.escape = escape;
  minimatch.unescape = unescape;

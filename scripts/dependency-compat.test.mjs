@@ -39,7 +39,7 @@ function expectRuleErrors(messages, rule, count) {
 }
 
 test('patched minimatch keeps callable CommonJS and named APIs for ESLint plugins', () => {
-  assert.equal(reactRequire('minimatch/package.json').version, '11.0.1');
+  assert.equal(reactRequire('minimatch/package.json').version, '11.0.8');
   for (const plugin of ['eslint-plugin-import', 'eslint-plugin-react', 'eslint-plugin-jsx-a11y']) {
     const requirePlugin = createRequire(configRequire.resolve(plugin));
     const matcher = requirePlugin('minimatch');
@@ -71,6 +71,15 @@ test('patched minimatch keeps ESM default and named imports used by config loade
   const eslintrcPackage = configRequire.resolve('@eslint/eslintrc/package.json');
   const eslintrc = await import(pathToFileURL(resolve(dirname(eslintrcPackage), 'lib/index.js')).href);
   assert.equal(typeof eslintrc.FlatCompat, 'function');
+});
+
+test('patched minimatch preserves fixed literal escaping for leading glob syntax', () => {
+  const matcher = reactRequire('minimatch');
+  for (const literal of ['!secret.txt', '#notes.md', '[literal].txt', '*.txt']) {
+    const pattern = matcher.escape(literal);
+    assert.equal(matcher(literal, pattern), true, literal);
+    assert.equal(matcher('unrelated.txt', pattern), false, literal);
+  }
 });
 
 test('import/no-internal-modules preserves glob allow and forbid decisions', () => {
